@@ -446,7 +446,7 @@ class ScreenshotTest {
 
     @Test
     fun funHub() = shot("fun_hub", before = {
-        compose.onNodeWithText("Fun by relationship").assertIsDisplayed()
+        compose.onNodeWithText("Surprise").assertIsDisplayed()
         compose.onNodeWithText("Our games").assertIsDisplayed()
         compose.onNodeWithText("Focus together").assertIsDisplayed()
         compose.onNodeWithText("Watch together").assertIsDisplayed()

@@ -81,6 +81,42 @@ class SyncTest {
     }
 
     @Test
+    fun qrCodeUsesNewPrefixButReadsOldOnes() {
+        val p = Pairing.create("a")
+        // Neue QR-Codes heißen our-days, …
+        assertTrue(Pairing.qrText(p).startsWith("ourdays:pair:1:"))
+        // … alte Since-Us-QR-Codes lassen sich trotzdem noch lesen
+        val oldQr = "sinceus:pair:1:" + android.util.Base64.encodeToString(
+            p.key, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+        )
+        assertArrayEquals(p.key, Pairing.keyFromQr(oldQr))
+    }
+
+    @Test
+    fun syncFileNameIsOurDays() {
+        assertEquals("our-days-2026-11-12.ourdays", SyncCodec.fileName(LocalDate.of(2026, 11, 12)))
+        assertEquals("application/vnd.ourdays.sync", SyncCodec.MIME)
+        assertEquals("ourdays", SyncCodec.EXTENSION)
+        assertEquals("our-days-backup-2026-11-12.zip", Backup.fileName(LocalDate.of(2026, 11, 12)))
+    }
+
+    @Test
+    fun oldAutoBackupsAcrossRename() {
+        // Alte "since-us-…"- und neue "our-days-…"-Sicherungen in einer gemeinsamen Reihenfolge
+        val names = listOf(
+            "since-us-auto-2026-09-01.zip",
+            "since-us-auto-2026-09-22.zip",
+            "our-days-auto-2026-10-05.zip",
+            "our-days-auto-2026-10-12.zip",
+            "our-days-auto-2026-11-12.zip",
+        )
+        assertEquals(
+            listOf("since-us-auto-2026-09-22.zip", "since-us-auto-2026-09-01.zip"),
+            AutoBackup.oldOnes(names),
+        )
+    }
+
+    @Test
     fun codecRoundtrip() {
         val data = SyncData(
             people = listOf(Person("a", "Alex"), Person("b", "Sam", "they/them")),
@@ -138,8 +174,8 @@ class SyncTest {
         assertEquals(1, result.added)
         assertEquals(1, result.changed)
         assertEquals(1, result.removed)
-        // Fehlende Menschen kommen dazu, bestehende bleiben
-        assertEquals(listOf("a", "b", "k"), result.people.map { it.id })
+        // Die Datei gibt bei Menschen den Ton an, nur hier vorhandene kommen danach
+        assertEquals(listOf("a", "k", "b"), result.people.map { it.id })
         assertTrue("gone" in result.deleted && "deleted-here" in result.deleted)
     }
 
@@ -173,10 +209,67 @@ class SyncTest {
     }
 
     @Test
+    fun syncFileCarriesOnlyOneRelationship(): Unit = runBlocking {
+        val repo = LoveRepository(context)
+        repo.resetAll()
+        repo.setNames(listOf("Alex", "Sam", "Mum"))
+        val s = repo.current()
+        val alex = s.people.first { it.name == "Alex" }
+        val sam = s.people.first { it.name == "Sam" }
+        val mum = s.people.first { it.name == "Mum" }
+        // Hauptbeziehung nur Alex + Sam, zweite Beziehung Alex + Mum
+        repo.saveRelationship(Relationship(PeopleCodec.MAIN_ID, listOf(alex.id, sam.id), s.relationships.first().startDate))
+        repo.saveRelationship(Relationship("mum", listOf(alex.id, mum.id), LocalDate.of(2020, 1, 1)))
+        repo.saveMoment(Moment("m1", "Main moment", LocalDate.of(2025, 3, 15)), emptyList(), emptyList())
+        repo.saveMoment(Moment("m2", "Mum moment", LocalDate.of(2025, 3, 16), relationshipId = "mum"), emptyList(), emptyList())
+        val pairing = Pairing(key, null, 1)
+        val file = ByteArrayOutputStream().also { repo.exportSync(it, pairing, PeopleCodec.MAIN_ID) }.toByteArray()
+
+        // Auf einem frischen Handy kommt nur die Hauptbeziehung an — kein Mum-Moment, keine Mum-Beziehung
+        repo.resetAll()
+        repo.setNames(listOf("Alex", "Sam"))
+        val result = repo.importSync(ByteArrayInputStream(file), pairing, PeopleCodec.MAIN_ID)
+        val current = repo.current()
+        assertEquals(listOf("main"), current.relationships.map { it.id })
+        assertEquals(listOf("Alex", "Sam"), current.people.map { it.name })
+        assertEquals(listOf("Main moment"), current.moments.map { it.title })
+        assertEquals(1, result.added)
+    }
+
+    @Test
+    fun syncFileNamesAndDateOnlyCarriesNoMoments(): Unit = runBlocking {
+        val repo = LoveRepository(context)
+        repo.resetAll()
+        repo.setNames(listOf("Alex", "Sam"))
+        repo.saveMoment(Moment("m1", "Main moment", LocalDate.of(2025, 3, 15)), emptyList(), emptyList())
+        val pairing = Pairing(key, null, 1)
+        val file = ByteArrayOutputStream().also { repo.exportSync(it, pairing, PeopleCodec.MAIN_ID, includeMoments = false) }.toByteArray()
+
+        // Auf einem frischen Handy kommen nur Namen und Datum an — kein Moment, kein Foto
+        repo.resetAll()
+        repo.setNames(listOf("Alex", "Sam"))
+        repo.importSync(ByteArrayInputStream(file), pairing, PeopleCodec.MAIN_ID)
+        val current = repo.current()
+        assertEquals(listOf("Alex", "Sam"), current.people.map { it.name })
+        assertEquals(listOf("main"), current.relationships.map { it.id })
+        assertTrue(current.moments.isEmpty())
+        // Die Datei selbst trägt das Kennzeichen, damit der Empfänger es sieht
+        val zip = java.util.zip.ZipInputStream(ByteArrayInputStream(decrypt(file)))
+        var entry = zip.nextEntry
+        var json = ""
+        while (entry != null) {
+            if (entry.name == SyncCodec.JSON) json = zip.readBytes().toString(Charsets.UTF_8)
+            entry = zip.nextEntry
+        }
+        assertFalse(SyncCodec.decode(json).includeMoments)
+        assertTrue(SyncCodec.decode(json).moments.isEmpty())
+    }
+
+    @Test
     fun missingBirthdayComesFromOtherPhone() {
         val birthday = LocalDate.of(1998, 8, 20)
         val remote = SyncData(
-            people = listOf(Person("a", "Alex", birthday = birthday), Person("b", "Samuel", birthday = LocalDate.of(1990, 1, 1))),
+            people = listOf(Person("a", "Alex", birthday = birthday), Person("b", "Samuel")),
             relationships = emptyList(),
             moments = emptyList(),
             deleted = emptyMap(),
@@ -184,9 +277,10 @@ class SyncTest {
         )
         val sam = LocalDate.of(1999, 9, 9)
         val result = SyncMerge.merge(listOf(Person("a", "Alex"), Person("b", "Sam", birthday = sam)), emptyList(), emptyList(), emptyMap(), remote)
+        // Der Eintrag aus der Datei gewinnt: Name und Geburtstag kommen von dort …
         assertEquals(birthday, result.people[0].birthday)
-        // Was hier schon eingetragen ist, bleibt
-        assertEquals("Sam", result.people[1].name)
+        assertEquals("Samuel", result.people[1].name)
+        // … nur ein Geburtstag, den die Datei nicht hat, bleibt von hier erhalten
         assertEquals(sam, result.people[1].birthday)
         assertEquals(remote.people, SyncCodec.decode(SyncCodec.encode(remote)).people)
     }

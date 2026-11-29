@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +87,7 @@ import java.time.format.DateTimeFormatter
  * RECORD_AUDIO permission, and a call UI with audio routing. No call button
  * is shown anywhere, so nothing promises what is not built.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OurChatScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -136,8 +138,9 @@ fun OurChatScreen(onBack: () -> Unit) {
                 is TelegramAuthState.WaitPassword ->
                     LoginPasswordScreen(state, auth.hint, authBusy)
                 is TelegramAuthState.Ready -> {
-                    if (selectedChatId != null && selectedContact != null) {
-                        ConversationScreen(state, selectedChatId)
+                    val chatId = selectedChatId
+                    if (chatId != null && selectedContact != null) {
+                        ConversationScreen(state, chatId)
                     } else {
                         ChatListScreen(state, contacts)
                     }
@@ -431,6 +434,9 @@ private fun AddContactDialog(state: OurChatState) {
             else -> contents
         }
     }
+    // Hoisted out of the onClick lambda below: stringResource is @Composable
+    // and cannot be called from a click handler.
+    val scanPrompt = stringResource(R.string.chat_scan_prompt)
     AlertDialog(
         onDismissRequest = { state.showAddDialog.value = false },
         title = { Text(stringResource(R.string.chat_add_title)) },
@@ -467,7 +473,7 @@ private fun AddContactDialog(state: OurChatState) {
                         scanner.launch(
                             ScanOptions()
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                .setPrompt(stringResource(R.string.chat_scan_prompt))
+                                .setPrompt(scanPrompt)
                                 .setBeepEnabled(false)
                                 .setOrientationLocked(false),
                         )

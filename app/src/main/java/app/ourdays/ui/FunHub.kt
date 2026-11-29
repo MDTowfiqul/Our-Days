@@ -213,7 +213,7 @@ fun FunTab(
             if (pairing == null) {
                 FunNotPaired(FunSection.GAMES.title) { section = null }
             } else {
-                GameWebView(gamesIndexUrl(roomCodeForPairing(pairing)), onChatClick = { showChat = true }) { section = null }
+                GameWebView(gamesIndexUrl(roomCodeForPairing(pairing)), onBack = { section = null }, onChatClick = { showChat = true })
             }
         }
         FunSection.FOCUS -> {
@@ -221,7 +221,7 @@ fun FunTab(
             if (pairing == null) {
                 FunNotPaired(FunSection.FOCUS.title) { section = null }
             } else {
-                GameWebView(focusUrl(roomCodeForPairing(pairing)), titleRes = FunSection.FOCUS.title, onChatClick = { showChat = true }) { section = null }
+                GameWebView(focusUrl(roomCodeForPairing(pairing)), titleRes = FunSection.FOCUS.title, onBack = { section = null }, onChatClick = { showChat = true })
             }
         }
         FunSection.WATCH -> {
@@ -229,7 +229,7 @@ fun FunTab(
             if (pairing == null) {
                 FunNotPaired(FunSection.WATCH.title) { section = null }
             } else {
-                GameWebView(watchUrl(roomCodeForPairing(pairing)), titleRes = FunSection.WATCH.title, onChatClick = { showChat = true }) { section = null }
+                GameWebView(watchUrl(roomCodeForPairing(pairing)), titleRes = FunSection.WATCH.title, onBack = { section = null }, onChatClick = { showChat = true })
             }
         }
     }

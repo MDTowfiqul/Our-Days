@@ -290,10 +290,10 @@ class TelegramClient(private val context: Context) {
                 // The ktx wrapper sends the parameters in init(); nothing to do.
                 _authState.value = TelegramAuthState.Starting
             }
-            is TdApi.AuthorizationStateWaitEncryptionKey -> {
-                // Empty key = unencrypted local database (the official example's way).
-                runCatching { send(TdApi.CheckDatabaseEncryptionKey(ByteArray(0))) }
-            }
+            // No WaitEncryptionKey branch: TDLib 1.8 (bundled in
+            // tdlib-android 0.1.3) removed that authorization state and
+            // CheckDatabaseEncryptionKey — the local database needs no key
+            // step, so login goes straight to WaitPhoneNumber.
             is TdApi.AuthorizationStateWaitPhoneNumber ->
                 _authState.value = TelegramAuthState.WaitPhoneNumber
             is TdApi.AuthorizationStateWaitCode ->
@@ -454,5 +454,5 @@ fun decodeAllowedContacts(raw: String?): List<TelegramContact> {
         val displayName = parts[2].trim().ifBlank { return@mapNotNull null }
         val username = parts.getOrNull(3)?.trim()?.takeIf { it.isNotBlank() }
         TelegramContact(userId = userId, displayName = displayName, username = username, chatId = chatId)
-    }.distinctBy { it.userId }
+    }.distinctBy { it.userId }.toList()
 }

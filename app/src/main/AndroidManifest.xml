@@ -180,10 +180,5 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/special_day_countdown_widget" />
         </receiver>
-
-        <!-- Receives widget tap callbacks from WidgetActions.openApp (actionRunCallback). -->
-        <receiver
-            android:name="androidx.glance.appwidget.action.ActionCallbackBroadcastReceiver"
-            android:exported="true" />
     </application>
 </manifest>

@@ -1,7 +1,6 @@
 package app.ourdays.widget
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -9,7 +8,6 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -27,7 +25,6 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-import app.ourdays.MainActivity
 import app.ourdays.Shortcuts
 import ourdays.app.R
 import app.ourdays.data.LoveRepository
@@ -74,13 +71,12 @@ private fun LiveContent(settings: LoveSettings, now: LocalDateTime) {
         return WidgetText.render(context, text, typeface, sizeSp, color, weight, tight, scale)
     }
 
-    val liveIntent = Intent(context, MainActivity::class.java).setAction(Shortcuts.ACTION_LIVE)
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(28.dp)
             .background(ImageProvider(R.drawable.widget_card_bg))
-            .clickable(actionStartActivity(liveIntent)),
+            .clickable(WidgetActions.openApp(Shortcuts.ACTION_LIVE)),
     ) {
         Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
             Image(

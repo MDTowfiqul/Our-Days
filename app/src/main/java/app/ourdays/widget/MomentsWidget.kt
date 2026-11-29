@@ -1,7 +1,6 @@
 package app.ourdays.widget
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -26,6 +25,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import app.ourdays.MainActivity
 import app.ourdays.Shortcuts
 import ourdays.app.R
@@ -73,7 +73,6 @@ private fun MomentsContent(settings: LoveSettings) {
         return WidgetText.render(context, text, typeface, sizeSp, color, weight, tight, scale)
     }
 
-    val addIntent = Intent(context, MainActivity::class.java).setAction(Shortcuts.ACTION_ADD_MOMENT)
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -104,7 +103,7 @@ private fun MomentsContent(settings: LoveSettings) {
                 TextImage(
                     line(add, body, 12f, SOFT),
                     add,
-                    modifier = GlanceModifier.clickable(actionStartActivity(addIntent)),
+                    modifier = GlanceModifier.clickable(WidgetActions.openApp(Shortcuts.ACTION_ADD_MOMENT)),
                 )
             }
             Spacer(GlanceModifier.height(8.dp))

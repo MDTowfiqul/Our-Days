@@ -1,1 +1,1 @@
-Internal: F-Droid build file renamed.
+New: the Fun tab is here — Would You Rather, a know-me quiz, Focus together, and Watch together, all playable live with your partner. Sync is now per-connection: each relationship has its own pairing key and sync file. Plus themes and a cleaner fresh-install flow.

@@ -3,6 +3,7 @@ package app.ourdays.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +16,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,10 +42,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Pairing
+import app.ourdays.data.SurpriseOccasions
 import app.ourdays.data.focusUrl
 import app.ourdays.data.gamesIndexUrl
 import app.ourdays.data.roomCodeForPairing
 import app.ourdays.data.watchUrl
+import app.ourdays.ui.OurChatScreen
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -50,7 +61,7 @@ enum class FunSection(
     val iconAsset: String,
     val accent: Color,
 ) {
-    BY_TYPE(R.string.fun_hub_by_type, R.string.fun_hub_by_type_sub, "lottie/heart.json", Color(0xFFFF4D8D)),
+    SURPRISE(R.string.fun_hub_surprise, R.string.fun_hub_surprise_sub, "lottie/heart.json", Color(0xFFFF4D8D)),
     GAMES(R.string.fun_hub_games, R.string.fun_hub_games_sub, "lottie/target.json", Color(0xFF2196F3)),
     FOCUS(R.string.fun_hub_focus, R.string.fun_hub_focus_sub, "lottie/clock.json", Color(0xFF2E7D32)),
     WATCH(R.string.fun_hub_watch, R.string.fun_hub_watch_sub, "lottie/youtube.json", Color(0xFFC2185B)),
@@ -96,7 +107,29 @@ enum class FunType(
     ),
 }
 
-/** Spaß-Tab: erst die vier Bereiche, dann der gewählte Bereich */
+/** Auswahl auf der zweiten Überraschungs-Seite: ein Anlass oder eine Plan-Aktion */
+private sealed interface SurprisePick {
+    data class Occasion(val occasion: String) : SurprisePick
+    data object PlanDate : SurprisePick
+    data object PlanTrip : SurprisePick
+}
+
+/**
+ * Vorlage für eine Beziehung: Die Beziehungen speichern keinen Typ, darum ist
+ * die gerade gezeigte (Haupt-)Beziehung das Paar, alle anderen neutral.
+ */
+private fun funTypeForRelationship(settings: LoveSettings, relationshipId: String): FunType =
+    if (relationshipId == settings.relationship.id) FunType.COUPLE else FunType.OTHERS
+
+/**
+ * Spaß-Tab: erst die vier Bereiche, dann der gewählte Bereich.
+ *
+ * Zurück gibt es nur hier, einmal: Chat > Miss-you-Seite > Überraschungs-Dialog
+ * (der Dialog schließt sich selbst) > Überraschungs-Seite 2 > Seite 1 > Hub.
+ * Früher standen hier zwei BackHandler mit voneinander abhängigen Bedingungen —
+ * die Seite „Für wen ist das?“ hatte keinen eigenen Zurück-Weg, und Zurück von
+ * dort ließ die App abstürzen.
+ */
 @Composable
 fun FunTab(
     settings: LoveSettings,
@@ -105,39 +138,114 @@ fun FunTab(
     pairings: Map<String, Pairing> = emptyMap(),
 ) {
     var section by remember { mutableStateOf<FunSection?>(null) }
-    var type by remember { mutableStateOf<FunType?>(null) }
-    BackHandler(enabled = type != null) { type = null }
-    BackHandler(enabled = section != null && type == null) { section = null }
-    when (val s = section) {
+    var showChat by remember { mutableStateOf(false) }
+    // Überraschungs-Ablauf: gewählte Beziehung (Seite 1) und Auswahl (Seite 2)
+    var surpriseRelId by remember { mutableStateOf<String?>(null) }
+    var surprisePick by remember { mutableStateOf<SurprisePick?>(null) }
+    // Miss-you-Seite (FunScreen) für eine gewählte Beziehung
+    var missYouRelId by remember { mutableStateOf<String?>(null) }
+    BackHandler(
+        enabled = showChat || missYouRelId != null || surprisePick != null ||
+            surpriseRelId != null || section != null,
+    ) {
+        when {
+            showChat -> showChat = false
+            missYouRelId != null -> missYouRelId = null
+            surprisePick != null -> surprisePick = null
+            surpriseRelId != null -> surpriseRelId = null
+            section != null -> section = null
+        }
+    }
+    if (showChat) {
+        OurChatScreen(onBack = { showChat = false })
+        return
+    }
+    when (section) {
         null -> FunHub(settings) { section = it }
-        FunSection.BY_TYPE -> {
-            val t = type
-            if (t == null) FunTypePicker { type = it } else FunScreen(settings, funActions, pairedIds, funType = t)
+        FunSection.SURPRISE -> {
+            val missRelId = missYouRelId
+            val relId = surpriseRelId
+            when {
+                missRelId != null -> FunScreen(
+                    settings,
+                    funActions,
+                    pairedIds,
+                    funType = funTypeForRelationship(settings, missRelId),
+                    relationshipId = missRelId,
+                    onBack = { missYouRelId = null },
+                )
+                relId == null -> SurpriseRelationshipPicker(
+                    settings,
+                    onBack = { section = null },
+                    onPick = { surpriseRelId = it },
+                )
+                else -> {
+                    SurpriseChoicePicker(
+                        settings,
+                        relId,
+                        onBack = { surpriseRelId = null },
+                        onPick = { surprisePick = it },
+                        onMissYou = { missYouRelId = relId },
+                    )
+                    when (val pick = surprisePick) {
+                        is SurprisePick.Occasion -> SurpriseComposer(
+                            settings,
+                            pairedIds,
+                            funActions,
+                            preselectedRelationshipId = relId,
+                            preselectedOccasion = pick.occasion,
+                        ) { surprisePick = null }
+                        SurprisePick.PlanDate -> DateWizard(
+                            settings,
+                            preselectedRelationshipId = relId,
+                        ) { surprisePick = null }
+                        SurprisePick.PlanTrip -> TripWizard(
+                            settings,
+                            preselectedRelationshipId = relId,
+                        ) { surprisePick = null }
+                        null -> Unit
+                    }
+                }
+            }
         }
         FunSection.GAMES -> {
             val pairing = pairings[settings.relationship.id]
             if (pairing == null) {
-                FunNotPaired()
+                FunNotPaired(FunSection.GAMES.title) { section = null }
             } else {
-                GameWebView(gamesIndexUrl(roomCodeForPairing(pairing))) { section = null }
+                GameWebView(gamesIndexUrl(roomCodeForPairing(pairing)), onChatClick = { showChat = true }) { section = null }
             }
         }
         FunSection.FOCUS -> {
             val pairing = pairings[settings.relationship.id]
             if (pairing == null) {
-                FunNotPaired()
+                FunNotPaired(FunSection.FOCUS.title) { section = null }
             } else {
-                GameWebView(focusUrl(roomCodeForPairing(pairing)), titleRes = FunSection.FOCUS.title) { section = null }
+                GameWebView(focusUrl(roomCodeForPairing(pairing)), titleRes = FunSection.FOCUS.title, onChatClick = { showChat = true }) { section = null }
             }
         }
         FunSection.WATCH -> {
             val pairing = pairings[settings.relationship.id]
             if (pairing == null) {
-                FunNotPaired()
+                FunNotPaired(FunSection.WATCH.title) { section = null }
             } else {
-                GameWebView(watchUrl(roomCodeForPairing(pairing)), titleRes = FunSection.WATCH.title) { section = null }
+                GameWebView(watchUrl(roomCodeForPairing(pairing)), titleRes = FunSection.WATCH.title, onChatClick = { showChat = true }) { section = null }
             }
         }
+    }
+}
+
+/** Zurück-Pfeil mit Titel, wie in der Spiele-Ansicht */
+@Composable
+private fun SurpriseTopBar(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), modifier = Modifier.size(24.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -161,6 +269,7 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
             Card(
                 onClick = { onSection(section) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,21 +289,27 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
     }
 }
 
-/** Für wen ist das — dann die Vorlage dieses Typs */
+/** Überraschung, Seite 1: alle Beziehungen mit ihren Namen — nicht nur die vier Typen */
 @Composable
-private fun FunTypePicker(onPick: (FunType) -> Unit) {
+private fun SurpriseRelationshipPicker(
+    settings: LoveSettings,
+    onBack: () -> Unit,
+    onPick: (String) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        Text(stringResource(R.string.fun_who_title), style = MaterialTheme.typography.headlineMedium)
+        SurpriseTopBar(stringResource(R.string.fun_surprise_pick_who), onBack)
         Spacer(Modifier.height(16.dp))
-        FunType.entries.forEach { type ->
+        settings.relationships.forEach { r ->
+            val funType = funTypeForRelationship(settings, r.id)
             Card(
-                onClick = { onPick(type) },
+                onClick = { onPick(r.id) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -202,13 +317,18 @@ private fun FunTypePicker(onPick: (FunType) -> Unit) {
                         Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(type.accent),
+                            .background(funType.accent),
                     )
-                    Text(
-                        stringResource(type.label),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 16.dp),
-                    )
+                    Column(Modifier.padding(start = 16.dp)) {
+                        Text(settings.namesOf(r), style = MaterialTheme.typography.titleMedium)
+                        if (r.label.isNotBlank()) {
+                            Text(
+                                r.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -216,9 +336,62 @@ private fun FunTypePicker(onPick: (FunType) -> Unit) {
     }
 }
 
+/**
+ * Überraschung, Seite 2: alle Anlässe aus dem Katalog plus Date, Reise und
+ * Miss-you — die drei öffnen die bestehenden Abläufe aus FunScreen.kt.
+ */
+@Composable
+private fun SurpriseChoicePicker(
+    settings: LoveSettings,
+    relationshipId: String,
+    onBack: () -> Unit,
+    onPick: (SurprisePick) -> Unit,
+    onMissYou: () -> Unit,
+) {
+    val rel = settings.relationships.firstOrNull { it.id == relationshipId } ?: settings.relationship
+    val funType = funTypeForRelationship(settings, relationshipId)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+    ) {
+        SurpriseTopBar(stringResource(R.string.fun_surprise_pick_what), onBack)
+        Text(
+            settings.namesOf(rel),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+        )
+        SurpriseOccasions.ALL.forEach { occ ->
+            FunActionCard(
+                Icons.Rounded.CardGiftcard,
+                occasionTitle(occ),
+                stringResource(R.string.fun_surprise_send_sub),
+            ) { onPick(SurprisePick.Occasion(occ)) }
+        }
+        FunActionCard(
+            Icons.Rounded.CalendarMonth,
+            stringResource(funType.planDate),
+            stringResource(R.string.fun_plan_date_sub),
+        ) { onPick(SurprisePick.PlanDate) }
+        FunActionCard(
+            Icons.Rounded.FlightTakeoff,
+            stringResource(R.string.fun_plan_trip),
+            stringResource(R.string.fun_plan_trip_sub),
+        ) { onPick(SurprisePick.PlanTrip) }
+        FunActionCard(
+            Icons.Rounded.Favorite,
+            stringResource(R.string.fun_surprise_miss_you),
+            stringResource(R.string.fun_surprise_miss_you_sub),
+        ) { onMissYou() }
+        Spacer(Modifier.height(72.dp))
+    }
+}
+
 /** Ohne Kopplung gibt es keinen Raum-Code — erst koppeln, dann spielen */
 @Composable
-private fun FunNotPaired() {
+private fun FunNotPaired(@StringRes titleRes: Int, onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -226,7 +399,8 @@ private fun FunNotPaired() {
             .padding(horizontal = 32.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(96.dp))
+        SurpriseTopBar(stringResource(titleRes), onBack)
+        Spacer(Modifier.height(64.dp))
         Text(
             stringResource(R.string.game_not_paired),
             style = MaterialTheme.typography.bodyLarge,
@@ -241,13 +415,14 @@ private fun FunNotPaired() {
  * im hellen wie im dunklen Design.
  */
 @Composable
-private fun SectionIcon(asset: String, sizeDp: Int = 56) {
+private fun SectionIcon(asset: String, sizeDp: Int = 48) {
     val composition by rememberLottieComposition(LottieCompositionSpec.Asset(asset))
     androidx.compose.foundation.layout.Box(
         Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(Color.White),
+            .background(Color.White)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         LottieAnimation(

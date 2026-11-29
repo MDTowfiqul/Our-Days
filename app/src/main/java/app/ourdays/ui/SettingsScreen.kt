@@ -99,6 +99,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.layout.ContentScale
@@ -110,6 +111,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CardGiftcard
 import app.ourdays.data.REMIND_OPTIONS
 import app.ourdays.data.AutoBackup
@@ -458,7 +460,7 @@ fun SettingsScreen(
                     SettingsPage.Sync -> SyncPage(settings, pairings, sync)
                     SettingsPage.Cloud -> CloudBackupScreen()
                     SettingsPage.Backup -> {
-                        Section(null) {
+                        Section(stringResource(R.string.backup_local_title)) {
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.backup_export)) },
                                 supportingContent = { Text(stringResource(R.string.backup_export_summary)) },
@@ -862,12 +864,12 @@ enum class SettingsPage(
     val icon: ImageVector,
     @androidx.annotation.StringRes val group: Int,
 ) {
+    Premium(R.string.premium_title, Icons.Rounded.CardGiftcard, R.string.settings_group_love),
     Couple(R.string.settings_couple, Icons.Rounded.People, R.string.settings_group_love),
     Notifications(R.string.section_notifications, Icons.Rounded.NotificationsActive, R.string.settings_group_love),
     Photo(R.string.section_photo, Icons.Rounded.Palette, R.string.settings_group_app),
     Home(R.string.settings_home, Icons.Rounded.Dashboard, R.string.settings_group_app),
     Privacy(R.string.section_privacy, Icons.Rounded.Lock, R.string.settings_group_app),
-    Premium(R.string.premium_title, Icons.Rounded.CardGiftcard, R.string.settings_group_app),
     Backup(R.string.section_backup, Icons.Rounded.Backup, R.string.settings_group_data),
     Cloud(R.string.cloud_title, Icons.Rounded.CloudUpload, R.string.settings_group_data),
     Sync(R.string.section_sync, Icons.Rounded.Sync, R.string.settings_group_data),
@@ -1138,7 +1140,8 @@ private fun PhotoThumb(photoPath: String?, name: String, modifier: Modifier = Mo
     }
 }
 
-/** Premium-Seite: Status und Code einlösen. Kein Kauf — Codes sind der einzige Weg. */
+/** Premium-Seite: ein richtiger Upsell — Held, alle Vorteile, dann Code einlösen. Kein Kauf:
+ *  Play Billing ist in dieser Runde nicht verdrahtet, Codes sind der einzige Weg. */
 @Composable
 private fun RedeemPage(isPremium: Boolean) {
     val context = LocalContext.current
@@ -1147,71 +1150,141 @@ private fun RedeemPage(isPremium: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    Section(null) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (isPremium || done) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.premium_unlocked)) },
-                    supportingContent = { Text(stringResource(R.string.premium_includes)) },
-                    leadingContent = {
-                        Icon(Icons.Rounded.CardGiftcard, null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            } else {
-                Text(stringResource(R.string.premium_includes), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(R.string.premium_redeem_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = {
-                        code = it
-                        failed = false
-                    },
-                    label = { Text(stringResource(R.string.premium_redeem_code)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                )
-                if (failed) {
-                    Text(
-                        stringResource(R.string.premium_redeem_error),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
+    val unlocked = isPremium || done
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Held
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.CardGiftcard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(36.dp),
                     )
                 }
-                Button(
-                    onClick = {
-                        val entered = code
-                        busy = true
-                        failed = false
-                        scope.launch {
-                            val ok = RedeemClient.redeem(entered)
-                            busy = false
-                            if (ok) {
-                                Premium.setRedeemed(context)
-                                done = true
-                            } else {
-                                failed = true
-                            }
-                        }
-                    },
-                    enabled = code.isNotBlank() && !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.padding(4.dp).size(18.dp))
-                    } else {
-                        Text(stringResource(R.string.premium_redeem_button))
-                    }
-                }
-                if (busy) {
+                Text(
+                    stringResource(R.string.premium_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    stringResource(R.string.premium_hero_sub),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (unlocked) {
                     Text(
-                        stringResource(R.string.premium_redeem_checking),
+                        stringResource(R.string.premium_unlocked),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+        }
+        // Alle Vorteile
+        Section(stringResource(R.string.premium_features_title)) {
+            PremiumFeature(Icons.Rounded.Palette, R.string.premium_feature_themes, R.string.premium_feature_themes_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.TextFields, R.string.premium_feature_fonts, R.string.premium_feature_fonts_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.Widgets, R.string.premium_feature_widgets, R.string.premium_feature_widgets_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.CloudUpload, R.string.premium_feature_cloud, R.string.premium_feature_cloud_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.People, R.string.premium_feature_people, R.string.premium_feature_people_sub)
+            Divider()
+            // Spaß ohne Tagesgrenze und Anrufe sind beschlossen, aber noch nicht
+            // gebaut — ehrlich als „bald“ markiert statt als enthalten verkauft.
+            PremiumFeature(Icons.Rounded.Celebration, R.string.premium_feature_fun, R.string.premium_feature_fun_sub, comingSoon = true)
+            Divider()
+            PremiumFeature(Icons.Rounded.Call, R.string.premium_feature_calls, R.string.premium_feature_calls_sub, comingSoon = true)
+        }
+        // Code einlösen — unveränderte Logik
+        Section(stringResource(R.string.premium_redeem_title)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (unlocked) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.premium_unlocked)) },
+                        supportingContent = { Text(stringResource(R.string.premium_redeem_success)) },
+                        leadingContent = {
+                            Icon(Icons.Rounded.CardGiftcard, null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.premium_redeem_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = {
+                            code = it
+                            failed = false
+                        },
+                        label = { Text(stringResource(R.string.premium_redeem_code)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                    )
+                    if (failed) {
+                        Text(
+                            stringResource(R.string.premium_redeem_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val entered = code
+                            busy = true
+                            failed = false
+                            scope.launch {
+                                val ok = RedeemClient.redeem(entered)
+                                busy = false
+                                if (ok) {
+                                    Premium.setRedeemed(context)
+                                    done = true
+                                } else {
+                                    failed = true
+                                }
+                            }
+                        },
+                        enabled = code.isNotBlank() && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(Modifier.padding(4.dp).size(18.dp))
+                        } else {
+                            Text(stringResource(R.string.premium_redeem_button))
+                        }
+                    }
+                    if (busy) {
+                        Text(
+                            stringResource(R.string.premium_redeem_checking),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.premium_no_purchase),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1219,6 +1292,31 @@ private fun RedeemPage(isPremium: Boolean) {
             }
         }
     }
+}
+
+/** Eine Zeile in der Premium-Vorteilsliste, optional als „bald“ markiert */
+@Composable
+private fun PremiumFeature(
+    icon: ImageVector,
+    @androidx.annotation.StringRes title: Int,
+    @androidx.annotation.StringRes subtitle: Int,
+    comingSoon: Boolean = false,
+) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = {
+            Text(
+                if (comingSoon) {
+                    stringResource(subtitle) + " " + stringResource(R.string.premium_coming_soon) + "."
+                } else {
+                    stringResource(subtitle)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 /** Runder Anfangsbuchstabe als Bild für einen Menschen */

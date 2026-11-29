@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Close
@@ -123,8 +124,12 @@ fun FunScreen(
     pairedIds: Set<String> = emptySet(),
     now: LocalDateTime? = null,
     funType: FunType = FunType.COUPLE,
+    /** Beziehung, um die es geht; null = die gerade gezeigte Beziehung */
+    relationshipId: String? = null,
+    /** null = kein Zurück-Knopf (alter Aufruf aus der Übersicht) */
+    onBack: (() -> Unit)? = null,
 ) {
-    val relId = settings.relationship.id
+    val relId = relationshipId ?: settings.relationship.id
     var showDateWizard by remember { mutableStateOf(false) }
     var showTripWizard by remember { mutableStateOf(false) }
     var showSurprise by remember { mutableStateOf(false) }
@@ -138,6 +143,17 @@ fun FunScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
+        if (onBack != null) {
+            Row(
+                Modifier.padding(top = 8.dp, start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), modifier = Modifier.size(24.dp))
+                }
+                Text(stringResource(R.string.fun_surprise_miss_you), style = MaterialTheme.typography.titleLarge)
+            }
+        }
         MissYouCard(settings, relId, actions, now, funType)
         Text(
             stringResource(R.string.fun_plan_title),
@@ -166,6 +182,7 @@ fun FunScreen(
             revealed.forEach { s ->
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +213,7 @@ fun FunScreen(
 }
 
 @Composable
-private fun occasionTitle(occasion: String): String = when (occasion) {
+internal fun occasionTitle(occasion: String): String = when (occasion) {
     SurpriseOccasions.PROPOSAL -> stringResource(R.string.fun_occasion_proposal)
     SurpriseOccasions.BIRTHDAY -> stringResource(R.string.fun_occasion_birthday)
     SurpriseOccasions.EID -> stringResource(R.string.fun_occasion_eid)
@@ -208,10 +225,11 @@ private fun occasionTitle(occasion: String): String = when (occasion) {
 }
 
 @Composable
-private fun FunActionCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+internal fun FunActionCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -249,7 +267,7 @@ private fun MissYouCard(settings: LoveSettings, relId: String, actions: FunActio
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFF0F0C20)),
     ) {
         CouplePhoto(
@@ -324,13 +342,16 @@ private fun MissYouCard(settings: LoveSettings, relId: String, actions: FunActio
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
             )
+            // White text fails on the light family/friends accents (amber, teal),
+            // so the label goes dark there; rose and violet keep white.
+            val onAccent = if (funType.accent.luminance() > 0.35f) Color(0xFF0F0C20) else Color.White
             Button(
                 onClick = { actions.onSendKiss(relId); kissBurst++ },
                 modifier = Modifier.padding(top = 16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = funType.accent),
             ) {
-                Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Text(stringResource(funType.sendLabel), color = Color.White, modifier = Modifier.padding(start = 8.dp))
+                Icon(Icons.Rounded.Favorite, null, tint = onAccent, modifier = Modifier.size(18.dp))
+                Text(stringResource(funType.sendLabel), color = onAccent, modifier = Modifier.padding(start = 8.dp))
             }
             Text(
                 pluralStringResource(if (funType.sendIsKiss) R.plurals.fun_kisses else R.plurals.fun_loves, kisses, kisses),
@@ -370,14 +391,14 @@ private fun MissYouCard(settings: LoveSettings, relId: String, actions: FunActio
 private fun TimerBox(value: String, @StringRes label: Int) {
     Column(
         Modifier
-            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(vertical = 12.dp, horizontal = 4.dp)
             .width(64.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(value, style = MaterialTheme.typography.headlineMedium, color = Color.White)
         Text(
-            stringResource(label).uppercase(),
+            stringResource(label),
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.7f),
         )
@@ -454,8 +475,8 @@ private fun AskStep(
 @Composable
 private fun WizardDialog(@StringRes title: Int, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.padding(28.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(24.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -552,8 +573,8 @@ private fun TimePickerDialog(initial: LocalTime?, onDismiss: () -> Unit, onSave:
         is24Hour = false,
     )
     Dialog(onDismissRequest = onDismiss) {
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.fun_wizard_pick_time), style = MaterialTheme.typography.titleLarge)
                 TimePicker(state = state, modifier = Modifier.padding(top = 16.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -568,10 +589,15 @@ private fun TimePickerDialog(initial: LocalTime?, onDismiss: () -> Unit, onSave:
 }
 /** Date planen: für wen → fragen → Datum und Uhrzeit → Essen → Link teilen */
 @Composable
-private fun DateWizard(settings: LoveSettings, onDismiss: () -> Unit) {
-    var stage by remember { mutableStateOf(-1) }
+internal fun DateWizard(
+    settings: LoveSettings,
+    /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
+    preselectedRelationshipId: String? = null,
+    onDismiss: () -> Unit,
+) {
+    var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
     var category by remember { mutableStateOf<String?>(null) }
-    var forRelId by remember { mutableStateOf(settings.relationship.id) }
+    var forRelId by remember { mutableStateOf(preselectedRelationshipId ?: settings.relationship.id) }
     var date by remember { mutableStateOf<LocalDate?>(null) }
     var time by remember { mutableStateOf<LocalTime?>(null) }
     var foods by remember { mutableStateOf(setOf<String>()) }
@@ -642,6 +668,7 @@ private fun DateWizard(settings: LoveSettings, onDismiss: () -> Unit) {
                 val shareMessage = context.getString(R.string.fun_date_share_link, link)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -697,10 +724,15 @@ private val destinationOptions = listOf(
 
 /** Reise planen: für wen → fragen → Ziel → Datum → Link teilen */
 @Composable
-private fun TripWizard(settings: LoveSettings, onDismiss: () -> Unit) {
-    var stage by remember { mutableStateOf(-1) }
+internal fun TripWizard(
+    settings: LoveSettings,
+    /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
+    preselectedRelationshipId: String? = null,
+    onDismiss: () -> Unit,
+) {
+    var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
     var category by remember { mutableStateOf<String?>(null) }
-    var forRelId by remember { mutableStateOf(settings.relationship.id) }
+    var forRelId by remember { mutableStateOf(preselectedRelationshipId ?: settings.relationship.id) }
     var destination by remember { mutableStateOf<String?>(null) }
     var localSpot by remember { mutableStateOf("") }
     var date by remember { mutableStateOf<LocalDate?>(null) }
@@ -759,6 +791,7 @@ private fun TripWizard(settings: LoveSettings, onDismiss: () -> Unit) {
                 val shareMessage = context.getString(R.string.fun_trip_share_link, link)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -794,11 +827,20 @@ private fun TripWizard(settings: LoveSettings, onDismiss: () -> Unit) {
 
 /** Überraschung schreiben: für wen → Anlass wählen, Nachricht schreiben, an das andere Handy schicken */
 @Composable
-private fun SurpriseComposer(settings: LoveSettings, pairedIds: Set<String>, actions: FunActions, onDismiss: () -> Unit) {
-    var stage by remember { mutableStateOf(-1) }
+internal fun SurpriseComposer(
+    settings: LoveSettings,
+    pairedIds: Set<String>,
+    actions: FunActions,
+    /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
+    preselectedRelationshipId: String? = null,
+    /** Anlass schon gewählt (aus der Überraschungs-Seite): dann schon vorausgewählt */
+    preselectedOccasion: String? = null,
+    onDismiss: () -> Unit,
+) {
+    var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
     var category by remember { mutableStateOf<String?>(null) }
-    var forRelId by remember { mutableStateOf(settings.relationship.id) }
-    var occasion by remember { mutableStateOf(SurpriseOccasions.JUST_BECAUSE) }
+    var forRelId by remember { mutableStateOf(preselectedRelationshipId ?: settings.relationship.id) }
+    var occasion by remember { mutableStateOf(preselectedOccasion ?: SurpriseOccasions.JUST_BECAUSE) }
     var customOccasion by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     val isPaired = pairedIds.contains(forRelId)
@@ -872,7 +914,7 @@ private fun SurpriseReveal(surprise: Surprise, settings: LoveSettings, onKeep: (
     var burst by remember { mutableStateOf(0) }
     val fromName = surprise.from?.let { settings.person(it)?.name }
     Dialog(onDismissRequest = onDismiss) {
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Box(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.padding(24.dp),
@@ -910,6 +952,9 @@ private fun SurpriseReveal(surprise: Surprise, settings: LoveSettings, onKeep: (
                             Text(stringResource(R.string.fun_reveal_keep))
                         }
                     }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.cancel))
                 }
                 if (burst > 0) ConfettiBurst(burst, modifier = Modifier.matchParentSize())
             }

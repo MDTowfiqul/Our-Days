@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import app.ourdays.data.MomentFilter
 import app.ourdays.data.MomentCalendar
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -593,7 +592,6 @@ private fun ColumnScope.SortToggle(count: Int, newestFirst: Boolean, onNewestFir
 }
 
 /** Galerie: alle Fotos aller Momente im Raster; Tipp öffnet den Moment zum Foto */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GalleryView(photos: List<GalleryPhoto>, onOpen: (Moment) -> Unit) {
     if (photos.isEmpty()) {
@@ -608,23 +606,30 @@ private fun GalleryView(photos: List<GalleryPhoto>, onOpen: (Moment) -> Unit) {
         )
         return
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Drei Spalten, jede Zelle quadratisch und gleich groß
-        val cell = (maxWidth - 16.dp) / 3
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            photos.forEach { photo ->
-                AsyncImage(
-                    model = File(photo.path),
-                    contentDescription = photo.moment.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(cell)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onOpen(photo.moment) },
-                )
+    // Drei Spalten, jede Zelle quadratisch und gleich groß: Zeilen aus je drei
+    // gewichteten Zellen füllen die volle Breite. Ein FlowRow mit exakt
+    // berechneter Zellbreite ist durch Rundung auf zwei Spalten umgebrochen
+    // und hat rechts leeren Platz gelassen.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        photos.chunked(3).forEach { rowPhotos ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowPhotos.forEach { photo ->
+                    AsyncImage(
+                        model = File(photo.path),
+                        contentDescription = photo.moment.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onOpen(photo.moment) },
+                    )
+                }
+                // Letzte Zeile: leere Zellen halten die Fotos linksbündig
+                repeat(3 - rowPhotos.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

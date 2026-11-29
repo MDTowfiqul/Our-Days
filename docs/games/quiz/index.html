@@ -7,65 +7,78 @@
 <meta name="description" content="Answer about each other, score together. Play live with your partner.">
 <meta name="theme-color" content="#0F0C20">
 <style>
+  :root {
+    --bg: #0F0C20;
+    --surface: #17142B;
+    --surface-2: #1E1938;
+    --border: rgba(255, 255, 255, .12);
+    --border-strong: rgba(255, 255, 255, .18);
+    --text: #fff;
+    --text-2: rgba(255, 255, 255, .72);
+    --text-3: rgba(255, 255, 255, .55);
+    --accent: #FF4D8D;
+    --accent-soft: rgba(255, 77, 141, .16);
+    --accent-text: #FFB2B9;
+    --gold: #FFB703;
+    --gold-soft: rgba(255, 183, 3, .16);
+    --gold-text: #F5C86B;
+    --green: #4CAF50;
+    --green-soft: rgba(76, 175, 80, .18);
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh;
-    background: #0F0C20;
-    background-image:
-      radial-gradient(600px 300px at 85% -10%, rgba(255, 77, 141, .25), transparent 60%),
-      radial-gradient(700px 350px at -10% 110%, rgba(124, 93, 250, .30), transparent 60%);
-    color: #fff;
+    background: var(--bg);
+    color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     display: flex; align-items: center; justify-content: center;
     padding: 24px 16px;
   }
   .card {
     width: 100%; max-width: 480px;
-    background: rgba(255, 255, 255, .08);
-    border: 1px solid rgba(255, 255, 255, .14);
-    border-radius: 28px;
-    padding: 32px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
     text-align: center;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
   }
-  .top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: rgba(255, 255, 255, .65); }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+  .top .btns { display: flex; gap: 8px; }
   .top button {
     font: inherit; font-size: 14px; font-weight: 600;
-    background: rgba(255, 255, 255, .10); color: #fff;
-    border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
-    padding: 6px 14px; cursor: pointer;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
   }
   h1 { font-size: 26px; line-height: 1.3; margin: 20px 0 0; }
-  .about { color: #F5C86B; font-size: 15px; margin: 10px 0 0; font-weight: 600; }
+  .about { color: var(--gold-text); font-size: 15px; margin: 10px 0 0; font-weight: 600; }
   .q { font-size: 20px; line-height: 1.4; margin: 14px 0 0; font-weight: 600; }
   .opts { margin-top: 24px; display: grid; gap: 12px; }
   .opt {
     font: inherit; font-size: 17px; font-weight: 600; text-align: left;
-    background: rgba(255, 255, 255, .07);
-    border: 1px solid rgba(255, 255, 255, .16);
-    color: #fff; border-radius: 18px; padding: 16px 18px;
+    background: rgba(255, 255, 255, .06);
+    border: 2px solid var(--border-strong);
+    color: var(--text); border-radius: 16px; padding: 16px 18px;
     cursor: pointer; width: 100%;
   }
-  .opt:active { background: rgba(255, 255, 255, .13); }
+  .opt:active { background: rgba(255, 255, 255, .12); }
   .opt:disabled { opacity: .45; cursor: default; }
-  .opt.mine { border-color: #FF4D8D; background: rgba(255, 77, 141, .22); }
-  .opt.theirs { border-color: #FFB703; background: rgba(255, 183, 3, .18); }
-  .opt.right { border-color: #4CAF50; background: rgba(76, 175, 80, .22); }
-  .wait { color: #FFB2B9; margin-top: 20px; font-size: 16px; }
+  .opt.mine { border-color: var(--accent); background: var(--accent-soft); }
+  .opt.theirs { border-color: var(--gold); background: var(--gold-soft); }
+  .opt.right { border-color: var(--green); background: var(--green-soft); }
+  .wait { color: var(--accent-text); margin-top: 20px; font-size: 16px; }
   .result { font-size: 22px; margin-top: 20px; }
-  .names { margin-top: 8px; font-size: 15px; color: rgba(255, 255, 255, .75); line-height: 1.7; }
-  .names b { color: #fff; }
+  .names { margin-top: 8px; font-size: 15px; color: var(--text-2); line-height: 1.7; }
+  .names b { color: var(--text); }
   .next, .again {
     font: inherit; font-size: 18px; font-weight: 600;
-    background: #FF4D8D; color: #fff; border: 0; border-radius: 999px;
-    padding: 14px 32px; cursor: pointer; margin-top: 24px;
-    box-shadow: 0 8px 24px rgba(255, 77, 141, .45);
+    background: var(--accent); color: #fff; border: 0; border-radius: 12px;
+    padding: 14px 28px; cursor: pointer; margin-top: 24px;
   }
-  .score { font-size: 18px; margin-top: 16px; color: #F5C86B; line-height: 1.7; }
-  .foot { margin-top: 28px; font-size: 13px; color: rgba(255, 255, 255, .5); }
-  .foot a { color: #FFB2B9; }
+  .score { font-size: 18px; margin-top: 16px; color: var(--gold-text); line-height: 1.7; }
+  .foot { margin-top: 28px; font-size: 13px; color: var(--text-3); }
+  .foot a { color: var(--accent-text); }
   .hidden { display: none; }
 </style>
 </head>

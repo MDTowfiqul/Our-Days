@@ -7,48 +7,61 @@
 <meta name="description" content="Play live with your partner, right in the Our Days app.">
 <meta name="theme-color" content="#0F0C20">
 <style>
+  :root {
+    --bg: #0F0C20;
+    --surface: #17142B;
+    --surface-2: #1E1938;
+    --border: rgba(255, 255, 255, .12);
+    --border-strong: rgba(255, 255, 255, .18);
+    --text: #fff;
+    --text-2: rgba(255, 255, 255, .72);
+    --text-3: rgba(255, 255, 255, .55);
+    --accent: #FF4D8D;
+    --accent-text: #FFB2B9;
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh;
-    background: #0F0C20;
-    background-image:
-      radial-gradient(600px 300px at 85% -10%, rgba(255, 77, 141, .25), transparent 60%),
-      radial-gradient(700px 350px at -10% 110%, rgba(124, 93, 250, .30), transparent 60%);
-    color: #fff;
+    background: var(--bg);
+    color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     display: flex; align-items: center; justify-content: center;
     padding: 24px 16px;
   }
   .card {
     width: 100%; max-width: 480px;
-    background: rgba(255, 255, 255, .08);
-    border: 1px solid rgba(255, 255, 255, .14);
-    border-radius: 28px;
-    padding: 32px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
     text-align: center;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
   }
-  h1 { font-size: 30px; line-height: 1.25; margin: 0; }
-  .sub { color: #FFB2B9; font-size: 16px; margin: 10px 0 0; }
+  .card > div:first-child { font-size: 36px; line-height: 1; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 16px 0 0; }
+  .sub { color: var(--text-2); font-size: 15px; margin: 8px 0 0; line-height: 1.5; }
   .games { margin-top: 24px; text-align: left; }
   a.game {
     display: flex; gap: 16px; align-items: center;
-    background: rgba(255, 255, 255, .07);
-    border: 1px solid rgba(255, 255, 255, .12);
-    border-radius: 20px;
-    padding: 18px;
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
     margin-top: 12px;
-    color: #fff; text-decoration: none;
+    color: var(--text); text-decoration: none;
   }
-  a.game:active { background: rgba(255, 255, 255, .13); }
-  .icon { font-size: 30px; }
+  a.game:active { background: rgba(255, 255, 255, .12); }
+  .icon {
+    flex: none; width: 44px; height: 44px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+  }
   .game b { display: block; font-size: 18px; }
-  .game span { color: rgba(255, 255, 255, .65); font-size: 15px; }
-  .note { margin-top: 20px; font-size: 14px; color: rgba(255, 255, 255, .55); }
-  .foot { margin-top: 28px; font-size: 13px; color: rgba(255, 255, 255, .5); }
-  .foot a { color: #FFB2B9; }
+  .game span span { color: var(--text-2); font-size: 15px; }
+  .note { margin-top: 20px; font-size: 14px; color: var(--text-3); }
+  .foot { margin-top: 28px; font-size: 13px; color: var(--text-3); }
+  .foot a { color: var(--accent-text); }
   .hidden { display: none; }
 </style>
 </head>
@@ -65,6 +78,18 @@
     <a class="game" id="quizLink" href="./quiz/">
       <span class="icon">🧠</span>
       <span><b>How well do you know me?</b><span>Answer about each other, score together</span></span>
+    </a>
+    <a class="game" id="nhieLink" href="./never-have-i-ever/">
+      <span class="icon">🙅</span>
+      <span><b>Never Have I Ever</b><span>Secret confessions — reveal together</span></span>
+    </a>
+    <a class="game" id="ttLink" href="./two-truths/">
+      <span class="icon">🎭</span>
+      <span><b>Two Truths and a Lie</b><span>Spot the lie your partner wrote</span></span>
+    </a>
+    <a class="game" id="totLink" href="./this-or-that/">
+      <span class="icon">⚖️</span>
+      <span><b>This or That</b><span>Quick picks — see if you match</span></span>
     </a>
   </div>
   <p class="note hidden" id="noRoom">Open this page from the Our Days app to play together — the room code comes from your pairing.</p>
@@ -83,6 +108,9 @@
   var suffix = "?room=" + room + "&v=" + encodeURIComponent(v);
   document.getElementById("wyrLink").href = "./would-you-rather/" + suffix;
   document.getElementById("quizLink").href = "./quiz/" + suffix;
+  document.getElementById("nhieLink").href = "./never-have-i-ever/" + suffix;
+  document.getElementById("ttLink").href = "./two-truths/" + suffix;
+  document.getElementById("totLink").href = "./this-or-that/" + suffix;
 })();
 </script>
 </body>

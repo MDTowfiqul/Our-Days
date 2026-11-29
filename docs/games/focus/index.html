@@ -4,77 +4,220 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Our Days — Focus together</title>
-<meta name="description" content="Plant a tree together and focus until it grows. If anyone gives up, the tree dies.">
+<meta name="description" content="Plant a tree together and focus until it grows. If anyone gives up or leaves, the tree dies.">
 <meta name="theme-color" content="#0F0C20">
+<!--
+  Design ideas (big calm timer, duration presets, a distraction-free screen)
+  inspired by Fomodoro (https://github.com/Arijit-05/Fomodoro, MIT License).
+  No code, assets, or text copied from it — the tree art, the shared-tree
+  sync, and the quitter-kills-the-tree rule are original to Our Days.
+-->
 <style>
+  :root {
+    --bg: #0F0C20;
+    --surface: #17142B;
+    --surface-2: #1E1938;
+    --border: rgba(255, 255, 255, .12);
+    --border-strong: rgba(255, 255, 255, .18);
+    --text: #fff;
+    --text-2: rgba(255, 255, 255, .72);
+    --text-3: rgba(255, 255, 255, .55);
+    --accent: #FF4D8D;
+    --accent-soft: rgba(255, 77, 141, .16);
+    --accent-text: #FFB2B9;
+    --gold: #FFB703;
+    --gold-soft: rgba(255, 183, 3, .12);
+    --gold-text: #FFD166;
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh;
-    background: #0F0C20;
-    background-image:
-      radial-gradient(600px 300px at 85% -10%, rgba(255, 77, 141, .25), transparent 60%),
-      radial-gradient(700px 350px at -10% 110%, rgba(124, 93, 250, .30), transparent 60%);
-    color: #fff;
+    background: var(--bg);
+    color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     display: flex; align-items: center; justify-content: center;
     padding: 24px 16px;
   }
   .card {
     width: 100%; max-width: 480px;
-    background: rgba(255, 255, 255, .08);
-    border: 1px solid rgba(255, 255, 255, .14);
-    border-radius: 28px;
-    padding: 32px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
     text-align: center;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
   }
-  .top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: rgba(255, 255, 255, .65); }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+  .top .btns { display: flex; gap: 8px; }
   .top button {
     font: inherit; font-size: 14px; font-weight: 600;
-    background: rgba(255, 255, 255, .10); color: #fff;
-    border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
-    padding: 6px 14px; cursor: pointer;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
   }
   h1 { font-size: 26px; line-height: 1.3; margin: 20px 0 0; }
-  .sub { color: #FFB2B9; font-size: 16px; margin: 10px 0 0; line-height: 1.5; }
-  .tree { font-size: 96px; line-height: 1.2; margin-top: 16px; }
-  .timer { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 8px; }
-  .bar { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .14); margin-top: 16px; overflow: hidden; }
-  .bar > div { height: 100%; background: #FFB703; border-radius: 999px; transition: width 1s linear; }
-  .durations { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+  .sub { color: var(--text-2); font-size: 15px; margin: 8px 0 0; line-height: 1.5; }
+
+  /* --- Shared tree scene (original SVG art, grown in 5 stages) --- */
+  .scene { margin-top: 6px; }
+  .scene svg { width: 200px; height: 190px; display: block; margin: 0 auto; }
+  .stageG { display: none; }
+  .stageG.on { display: block; }
+  .sway { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 5.5s ease-in-out infinite; }
+  @keyframes sway { 0%, 100% { transform: rotate(-1.1deg); } 50% { transform: rotate(1.1deg); } }
+  .mote { animation: floaty 4.5s ease-in-out infinite; }
+  .mote.m2 { animation-delay: 1.4s; }
+  .mote.m3 { animation-delay: 2.7s; }
+  @keyframes floaty { 0%, 100% { transform: translateY(0); opacity: .3; } 50% { transform: translateY(-7px); opacity: .85; } }
+  .stageLabel { font-size: 16px; font-weight: 700; color: #A9E5B0; margin-top: 2px; }
+  .stageLabel.wilted { color: #D8A08A; }
+  .stagePct { font-size: 13px; color: var(--text-3); margin-top: 2px; min-height: 17px; }
+
+  /* --- Presence: who is here right now --- */
+  .presence { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .pill {
+    font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid var(--border);
+    color: rgba(255, 255, 255, .85);
+  }
+  .pill .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4CAF50; margin-right: 6px; vertical-align: 1px; }
+  .pill.away { opacity: .6; }
+  .pill.away .dot { background: rgba(255, 255, 255, .4); }
+  .offline {
+    margin: 12px 0 0; font-size: 14px; line-height: 1.4; color: var(--gold-text);
+    background: var(--gold-soft); border: 1px solid rgba(255, 183, 3, .35);
+    border-radius: 12px; padding: 8px 12px;
+  }
+  .warn {
+    margin: 14px 0 0; font-size: 15px; line-height: 1.5; color: var(--gold-text);
+    background: var(--gold-soft); border: 1px solid rgba(255, 183, 3, .45);
+    border-radius: 12px; padding: 10px 14px;
+  }
+  .rule { font-size: 14px; color: var(--text-2); line-height: 1.5; margin: 14px 0 0; }
+
+  /* --- Big calm timer with a progress ring (Fomodoro-style, original code) --- */
+  .ringWrap { position: relative; width: 190px; height: 190px; margin: 14px auto 0; }
+  .ringWrap svg { display: block; }
+  .ringText { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .timer { font-size: 42px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .ringSub { font-size: 13px; color: var(--text-3); margin-top: 6px; }
+
+  .durLabel { font-size: 14px; color: var(--text-2); margin: 20px 0 0; }
+  .durations { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 12px; }
   .dur {
     font: inherit; font-size: 16px; font-weight: 600;
-    background: rgba(255, 255, 255, .07); color: #fff;
-    border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px;
+    background: rgba(255, 255, 255, .06); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 999px;
     padding: 10px 18px; cursor: pointer;
   }
-  .dur.sel { border-color: #FF4D8D; background: rgba(255, 77, 141, .22); }
+  .dur.sel { border-color: var(--accent); background: var(--accent-soft); }
   .start, .again {
     font: inherit; font-size: 18px; font-weight: 600;
-    background: #FF4D8D; color: #fff; border: 0; border-radius: 999px;
-    padding: 14px 32px; cursor: pointer; margin-top: 24px;
-    box-shadow: 0 8px 24px rgba(255, 77, 141, .45);
+    background: var(--accent); color: #fff; border: 0; border-radius: 12px;
+    padding: 14px 28px; cursor: pointer; margin-top: 24px;
   }
+  .start:disabled { opacity: .45; cursor: default; }
   .giveup {
     font: inherit; font-size: 16px; font-weight: 600;
     background: transparent; color: #FF8A8A;
-    border: 1px solid rgba(255, 138, 138, .5); border-radius: 999px;
+    border: 1px solid rgba(255, 138, 138, .5); border-radius: 12px;
     padding: 12px 28px; cursor: pointer; margin-top: 24px;
   }
-  .wait { color: #FFB2B9; margin-top: 20px; font-size: 16px; }
-  .done { font-size: 22px; margin-top: 16px; }
-  .foot { margin-top: 28px; font-size: 13px; color: rgba(255, 255, 255, .5); }
-  .foot a { color: #FFB2B9; }
+  .giveup.armed { background: rgba(255, 80, 80, .18); border-color: #FF6B6B; color: #FF9A9A; }
+  .wait { color: var(--accent-text); margin-top: 20px; font-size: 16px; }
+  .done { font-size: 22px; margin-top: 16px; line-height: 1.4; }
+  .foot { margin-top: 28px; font-size: 13px; color: var(--text-3); }
+  .foot a { color: var(--accent-text); }
   .hidden { display: none; }
 </style>
 </head>
 <body>
 <main class="card">
   <div class="top"><span id="stateLabel"></span><button id="langBtn" type="button">বাংলা</button></div>
+
+  <div class="scene" id="scene">
+    <svg viewBox="0 0 200 190" aria-hidden="true">
+      <circle cx="162" cy="34" r="16" fill="#FFD166" opacity="0.22"/>
+      <circle cx="162" cy="34" r="9" fill="#FFD166" opacity="0.35"/>
+      <ellipse cx="100" cy="176" rx="76" ry="9" fill="rgba(255,255,255,0.07)"/>
+      <ellipse cx="100" cy="175" rx="56" ry="7" fill="#3D2C22"/>
+      <path d="M40 176 q3 -8 6 0" stroke="#4CAF50" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
+      <path d="M152 177 q3 -8 6 0" stroke="#4CAF50" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
+      <circle class="mote m1" cx="58" cy="118" r="2.5" fill="#FFD166"/>
+      <circle class="mote m2" cx="146" cy="96" r="2" fill="#FFD166"/>
+      <circle class="mote m3" cx="128" cy="140" r="2.5" fill="#FFB2B9"/>
+      <g class="sway">
+        <g class="stageG on" id="st0">
+          <ellipse cx="100" cy="170" rx="7" ry="5" fill="#8B5E3C"/>
+          <path d="M100 166 Q100 160 105 157" stroke="#7BC96F" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <ellipse cx="107" cy="156" rx="4" ry="2.5" fill="#7BC96F" transform="rotate(-30 107 156)"/>
+        </g>
+        <g class="stageG" id="st1">
+          <path d="M100 174 L100 150" stroke="#5DBB63" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <ellipse cx="91" cy="150" rx="8" ry="4" fill="#7BC96F" transform="rotate(-35 91 150)"/>
+          <ellipse cx="109" cy="146" rx="8" ry="4" fill="#8FD694" transform="rotate(35 109 146)"/>
+          <circle cx="100" cy="146" r="3.5" fill="#A9E5B0"/>
+        </g>
+        <g class="stageG" id="st2">
+          <path d="M100 174 C99 160 101 146 100 132" stroke="#8B5E3C" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M100 150 L88 138" stroke="#8B5E3C" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M100 144 L112 132" stroke="#8B5E3C" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <ellipse cx="86" cy="134" rx="9" ry="5" fill="#7BC96F" transform="rotate(-30 86 134)"/>
+          <ellipse cx="114" cy="128" rx="9" ry="5" fill="#8FD694" transform="rotate(30 114 128)"/>
+          <ellipse cx="100" cy="122" rx="8" ry="5" fill="#5DBB63"/>
+        </g>
+        <g class="stageG" id="st3">
+          <path d="M100 174 C98 158 102 146 100 128" stroke="#8B5E3C" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <path d="M100 146 L84 132" stroke="#8B5E3C" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <path d="M100 140 L116 126" stroke="#8B5E3C" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <circle cx="82" cy="112" r="16" fill="#5DBB63"/>
+          <circle cx="118" cy="112" r="16" fill="#7BC96F"/>
+          <circle cx="100" cy="98" r="19" fill="#6FCF7A"/>
+          <circle cx="100" cy="118" r="15" fill="#4CAF50"/>
+          <circle cx="92" cy="104" r="2" fill="#FFD166"/>
+          <circle cx="110" cy="100" r="2" fill="#FFD166"/>
+          <circle cx="100" cy="90" r="2" fill="#FFB2B9"/>
+        </g>
+        <g class="stageG" id="st4">
+          <path d="M100 174 C97 154 103 140 100 116" stroke="#8B5E3C" stroke-width="7" fill="none" stroke-linecap="round"/>
+          <path d="M100 142 L80 124" stroke="#8B5E3C" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <path d="M100 136 L120 118" stroke="#8B5E3C" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <circle cx="76" cy="100" r="20" fill="#4CAF50"/>
+          <circle cx="124" cy="100" r="20" fill="#5DBB63"/>
+          <circle cx="100" cy="80" r="24" fill="#6FCF7A"/>
+          <circle cx="100" cy="104" r="20" fill="#7BC96F"/>
+          <circle cx="88" cy="88" r="14" fill="#8FD694"/>
+          <circle cx="112" cy="88" r="14" fill="#8FD694"/>
+          <circle cx="84" cy="98" r="2.5" fill="#FFD166"/>
+          <circle cx="104" cy="76" r="2.5" fill="#FFD166"/>
+          <circle cx="120" cy="92" r="2.5" fill="#FFB2B9"/>
+          <circle cx="94" cy="112" r="2.5" fill="#FFD166"/>
+          <circle cx="114" cy="110" r="2.5" fill="#FFB2B9"/>
+        </g>
+        <g class="stageG" id="stDead">
+          <path d="M100 174 C96 158 94 146 88 132" stroke="#6B4A2F" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <path d="M94 150 L76 138" stroke="#6B4A2F" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M92 142 L108 128" stroke="#6B4A2F" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M90 136 L82 122" stroke="#6B4A2F" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <ellipse cx="70" cy="178" rx="6" ry="3" fill="#8B5E3C" transform="rotate(-20 70 178)"/>
+          <ellipse cx="128" cy="179" rx="6" ry="3" fill="#A67C52" transform="rotate(15 128 179)"/>
+          <ellipse cx="110" cy="181" rx="5" ry="2.5" fill="#6B4A2F"/>
+        </g>
+      </g>
+    </svg>
+    <div class="stageLabel" id="stageLabel">Seed</div>
+    <div class="stagePct" id="stagePct"></div>
+  </div>
+
+  <div class="presence hidden" id="presenceRow">
+    <span class="pill" id="pillMe"><span class="dot"></span><span id="pillMeText">You</span></span>
+    <span class="pill" id="pillPartner"><span class="dot"></span><span id="pillPartnerText">Partner</span></span>
+  </div>
+  <p class="offline hidden" id="offlineNote"></p>
+
   <div id="loading">
-    <h1>🌱</h1>
     <p class="wait" id="loadingText">Joining your room…</p>
   </div>
   <div id="noRoom" class="hidden">
@@ -86,25 +229,40 @@
     <p class="wait">This room already has two players. Open the page from your own pairing to focus together.</p>
   </div>
   <div id="idle" class="hidden">
-    <h1>🌱</h1>
+    <h1 id="idleTitle">Focus together</h1>
     <p class="sub" id="idleText">Plant a tree together and focus until it grows. If anyone gives up, the tree dies.</p>
+    <p class="rule" id="ruleText"></p>
+    <p class="durLabel" id="durLabel"></p>
     <div class="durations" id="durations"></div>
+    <p class="wait hidden" id="waitNote"></p>
     <button class="start" id="startBtn" type="button">Plant &amp; focus</button>
   </div>
   <div id="running" class="hidden">
-    <div class="tree" id="tree">🌱</div>
-    <div class="timer" id="timer">25:00</div>
-    <div class="bar"><div id="barFill" style="width: 0%"></div></div>
+    <div class="ringWrap">
+      <svg width="190" height="190" viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7BC96F"/>
+            <stop offset="1" stop-color="#FFD166"/>
+          </linearGradient>
+        </defs>
+        <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="10"/>
+        <circle id="ringFill" cx="100" cy="100" r="88" fill="none" stroke="url(#ringGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="552.9" stroke-dashoffset="552.9" transform="rotate(-90 100 100)"/>
+      </svg>
+      <div class="ringText">
+        <div class="timer" id="timer" role="timer">25:00</div>
+        <div class="ringSub" id="ringSub"></div>
+      </div>
+    </div>
+    <p class="warn hidden" id="warnNote"></p>
     <p class="sub" id="runningText">Stay focused — your tree is growing.</p>
     <button class="giveup" id="giveUpBtn" type="button">Give up</button>
   </div>
   <div id="done" class="hidden">
-    <div class="tree">🌳</div>
     <p class="done" id="doneText">Your tree grew! You focused together.</p>
     <button class="again" id="againBtn" type="button">Plant another</button>
   </div>
   <div id="dead" class="hidden">
-    <div class="tree">🥀</div>
     <p class="done" id="deadText">The tree died — someone gave up.</p>
     <button class="again" id="againBtn2" type="button">Plant another</button>
   </div>
@@ -127,30 +285,71 @@
 </script>
 <script type="module">
 import { roomCodeFromUrl, waitForAuth, joinRoom, roomRef, onServerOffset } from "../shared.js?v=2";
-import { set, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { getDatabase, ref, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 var DURATIONS = [10, 15, 25, 45, 60, 90, 120];
+var GRACE_MS = 20000; // a partner who leaves has 20s to come back before the tree dies
+var RING_C = 552.9; // 2 * PI * 88
+var STAGE_NAMES = ["Seed", "Sprout", "Sapling", "Young tree", "Full tree"];
 var room = roomCodeFromUrl();
 var __memStore = {};
 function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return __memStore[k] || null; } }
 function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { __memStore[k] = v; } }
 var lang = storeGet("focus-lang") || "en";
 var uid = null;
+var joined = false; // true once this phone is in the room (guards renderState + the 1s ticker)
 var minutes = 25;
-var focus = null; // { start, minutes, dead } — start is a server timestamp
+var focus = null; // { start, minutes, dead, deadReason } — start is a server timestamp
 var serverOffset = 0; // server ms minus local ms (from .info/serverTimeOffset)
+var presence = {}; // uid -> true; live only — onDisconnect removes it when a phone leaves
+var connected = true; // RTDB socket state
+var leftSince = null; // server ms when the partner was last seen gone (grace countdown)
+var giveUpArmed = false; // first tap arms, second tap kills — no accidental deaths
+var giveUpArmTimer = null;
 
 var el = function (id) { return document.getElementById(id); };
 function show(id) { ["loading", "noRoom", "full", "idle", "running", "done", "dead"].forEach(function (x) { el(x).classList.toggle("hidden", x !== id); }); }
 function t(en, bn) { return lang === "bn" ? bn : en; }
 // Server time, never the local clock: the offset corrects local skew.
 function serverNow() { return Date.now() + serverOffset; }
+function partnerPresent() { return Object.keys(presence).some(function (u) { return u !== uid; }); }
+function bothPresent() { return !!uid && !!presence[uid] && partnerPresent(); }
+
+function stageFor(progress) {
+  if (progress < 0.12) return 0;
+  if (progress < 0.30) return 1;
+  if (progress < 0.55) return 2;
+  if (progress < 0.80) return 3;
+  return 4;
+}
+
+function setStage(i, wilted) {
+  ["st0", "st1", "st2", "st3", "st4", "stDead"].forEach(function (id, idx) {
+    var g = el(id);
+    if (g) g.classList.toggle("on", wilted ? id === "stDead" : idx === i);
+  });
+  el("stageLabel").classList.toggle("wilted", !!wilted);
+}
+
+function disarmGiveUp() {
+  if (giveUpArmTimer) { clearTimeout(giveUpArmTimer); giveUpArmTimer = null; }
+  if (!giveUpArmed) return;
+  giveUpArmed = false;
+  el("giveUpBtn").classList.remove("armed");
+  el("giveUpBtn").textContent = t("Give up", "হাল ছেড়ে দাও");
+}
 
 function renderLang() {
   window.__gameBooted = true;
   el("langBtn").textContent = lang === "bn" ? "English" : "বাংলা";
   el("loadingText").textContent = t("Joining your room…", "রুমে যোগ দিচ্ছি…");
+  el("idleTitle").textContent = t("Focus together", "Focus together");
   el("idleText").textContent = t("Plant a tree together and focus until it grows. If anyone gives up, the tree dies.", "একসাথে গাছ লাগাও আর মনোযোগ দিয়ে বড় হতে দাও। কেউ হাল ছাড়লে গাছ মরে যাবে।");
+  el("ruleText").textContent = t("Forest rule: if anyone leaves or gives up mid-session, the tree dies for both of you.", "Forest rule: if anyone leaves or gives up mid-session, the tree dies for both of you.");
+  el("durLabel").textContent = t("Choose a focus length", "Choose a focus length");
+  el("waitNote").textContent = t("Waiting for your partner to open this page…", "Waiting for your partner to open this page…");
+  el("offlineNote").textContent = t("You're offline — reconnecting…", "You're offline — reconnecting…");
+  el("pillMeText").textContent = t("You", "তুমি");
   el("startBtn").textContent = t("Plant & focus", "গাছ লাগাও");
   el("runningText").textContent = t("Stay focused — your tree is growing.", "মনোযোগ ধরে রাখো — তোমাদের গাছ বড় হচ্ছে।");
   el("giveUpBtn").textContent = t("Give up", "হাল ছেড়ে দাও");
@@ -175,16 +374,22 @@ function renderDurations() {
   });
 }
 
-function treeFor(progress) {
-  if (progress < 0.25) return "🌱";
-  if (progress < 0.5) return "🌿";
-  if (progress < 0.75) return "🌲";
-  return "🌳";
-}
-
 function renderState() {
+  if (!joined) return; // loading / noRoom / full must not be overwritten by the ticker
+  el("pillMe").classList.toggle("away", !presence[uid]);
+  el("pillPartner").classList.toggle("away", !partnerPresent());
+  el("pillPartnerText").textContent = partnerPresent() ? t("Partner", "সঙ্গী") : t("Partner · away", "Partner · away");
+  el("offlineNote").classList.toggle("hidden", connected);
+
   if (!focus || !focus.start) {
     el("stateLabel").textContent = "";
+    setStage(0, false);
+    el("stageLabel").textContent = t("Seed", "Seed");
+    el("stagePct").textContent = t("Ready to plant", "Ready to plant");
+    el("waitNote").classList.toggle("hidden", bothPresent());
+    el("startBtn").disabled = !bothPresent();
+    disarmGiveUp();
+    leftSince = null;
     show("idle");
     return;
   }
@@ -193,21 +398,55 @@ function renderState() {
   var remaining = end - serverNow();
   if (focus.dead) {
     el("stateLabel").textContent = t("Tree died", "গাছ মরে গেছে");
+    setStage(0, true);
+    el("stageLabel").textContent = t("Wilted", "Wilted");
+    el("stagePct").textContent = "";
+    el("deadText").textContent = focus.deadReason === "left"
+      ? t("Your partner left and didn't come back in time — the tree died for both of you.", "Your partner left and didn't come back in time — the tree died for both of you.")
+      : t("The tree died — someone gave up.", "গাছটি মরে গেছে — কেউ হাল ছেড়ে দিয়েছে।");
+    disarmGiveUp();
+    leftSince = null;
     show("dead");
     return;
   }
   if (remaining <= 0) {
     el("stateLabel").textContent = t("Grown!", "বড় হয়েছে!");
+    setStage(4, false);
+    el("stageLabel").textContent = t("Fully grown", "Fully grown");
+    el("stagePct").textContent = t("100% grown", "100% grown");
+    disarmGiveUp();
+    leftSince = null;
     show("done");
     return;
   }
   var progress = 1 - remaining / total;
+  var stage = stageFor(progress);
   el("stateLabel").textContent = t("Focusing…", "মনোযোগ চলছে…");
-  el("tree").textContent = treeFor(progress);
+  setStage(stage, false);
+  el("stageLabel").textContent = t(STAGE_NAMES[stage], STAGE_NAMES[stage]);
+  el("stagePct").textContent = Math.round(progress * 100) + t("% grown", "% grown");
   var mins = Math.floor(remaining / 60000);
   var secs = Math.floor((remaining % 60000) / 1000);
   el("timer").textContent = mins + ":" + String(secs).padStart(2, "0");
-  el("barFill").style.width = Math.round(progress * 100) + "%";
+  el("ringSub").textContent = t("remaining", "remaining");
+  el("ringFill").style.strokeDashoffset = (RING_C * (1 - progress)).toFixed(1);
+  // Partner-left rule: the tree wilts on a countdown, then dies if they don't return.
+  var warn = el("warnNote");
+  if (bothPresent()) {
+    leftSince = null;
+    warn.classList.add("hidden");
+  } else {
+    if (leftSince === null) leftSince = serverNow();
+    var graceLeft = Math.ceil((leftSince + GRACE_MS - serverNow()) / 1000);
+    if (graceLeft <= 0) {
+      set(roomRef(room, "focus/dead"), true);
+      set(roomRef(room, "focus/deadReason"), "left");
+      warn.classList.add("hidden");
+    } else {
+      warn.classList.remove("hidden");
+      warn.textContent = t("Your partner left — the tree wilts in " + graceLeft + "s. Ask them to come back!", "Your partner left — the tree wilts in " + graceLeft + "s. Ask them to come back!");
+    }
+  }
   show("running");
 }
 
@@ -218,23 +457,52 @@ el("langBtn").addEventListener("click", function () {
 });
 
 el("startBtn").addEventListener("click", function () {
-  if (!uid || (focus && focus.start)) return;
+  if (!uid || (focus && focus.start) || !bothPresent()) return;
   // start is a server timestamp; end is derived from start + minutes.
   set(roomRef(room, "focus"), { start: serverTimestamp(), minutes: minutes, dead: false });
 });
 
 el("giveUpBtn").addEventListener("click", function () {
   if (!uid || !focus || !focus.start || focus.dead) return;
+  if (!giveUpArmed) {
+    // First tap only arms — an accidental tap must not kill the shared tree.
+    giveUpArmed = true;
+    el("giveUpBtn").classList.add("armed");
+    el("giveUpBtn").textContent = t("Tap again — the tree will die", "Tap again — the tree will die");
+    giveUpArmTimer = setTimeout(function () { disarmGiveUp(); }, 5000);
+    return;
+  }
+  disarmGiveUp();
   set(roomRef(room, "focus/dead"), true);
+  set(roomRef(room, "focus/deadReason"), "gaveup");
 });
 
 function plantAgain() {
+  // Presence lives under rooms/<code>/presence (not under focus), so
+  // clearing the session never wipes the live-presence list.
   set(roomRef(room, "focus"), null);
 }
 el("againBtn").addEventListener("click", plantAgain);
 el("againBtn2").addEventListener("click", plantAgain);
 
 setInterval(renderState, 1000);
+
+// Live presence: each phone marks itself here, and RTDB removes the mark
+// automatically (onDisconnect) when that phone closes, crashes, or loses
+// its connection — that is how "partner left" is detected.
+var db = getDatabase();
+function markPresent() {
+  if (!uid) return;
+  set(roomRef(room, "presence/" + uid), true);
+  try { onDisconnect(roomRef(room, "presence/" + uid)).remove(); } catch (e) {}
+}
+onValue(ref(db, ".info/connected"), function (snap) {
+  connected = snap.val() === true;
+  if (connected) markPresent();
+  el("offlineNote").classList.toggle("hidden", connected);
+});
+window.addEventListener("online", function () { renderState(); });
+window.addEventListener("offline", function () { renderState(); });
 
 if (!room) {
   renderLang();
@@ -246,8 +514,15 @@ if (!room) {
     return joinRoom(room, uid);
   }).then(function (res) {
     if (res === "full") { show("full"); return; }
+    joined = true;
+    el("presenceRow").classList.remove("hidden");
+    markPresent();
     onValue(roomRef(room, "focus"), function (snap) {
       focus = snap.val();
+      renderState();
+    });
+    onValue(roomRef(room, "presence"), function (snap) {
+      presence = snap.val() || {};
       renderState();
     });
     renderLang();

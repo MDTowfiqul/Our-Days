@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,14 +36,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import ourdays.app.R
 
-/** A hosted game page in a WebView, with an offline state + retry. */
+/** A hosted game page in a WebView, with an offline state + retry.
+ * When [onChatClick] is non-null, a floating Our Chat button sits
+ * bottom-right over the game. ChatFab lives in ChatScreen.kt (same package).
+ * The top-bar back button calls [onBack]; system back is handled by the
+ * caller (Fun tab) and is untouched here. */
 @Composable
-fun GameWebView(url: String, @androidx.annotation.StringRes titleRes: Int = R.string.fun_hub_games, onBack: () -> Unit) {
+fun GameWebView(url: String, @androidx.annotation.StringRes titleRes: Int = R.string.fun_hub_games, onBack: () -> Unit, onChatClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     var online by remember { mutableStateOf(isOnline(context)) }
     var reloadTick by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), modifier = Modifier.size(24.dp))
             }
@@ -69,7 +75,7 @@ fun GameWebView(url: String, @androidx.annotation.StringRes titleRes: Int = R.st
                     .padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(96.dp))
+                Spacer(Modifier.height(64.dp))
                 Text(
                     stringResource(R.string.game_offline_title),
                     style = MaterialTheme.typography.headlineMedium,
@@ -91,6 +97,15 @@ fun GameWebView(url: String, @androidx.annotation.StringRes titleRes: Int = R.st
                 ) {
                     Text(stringResource(R.string.game_retry))
                 }
+            }
+        }
+        }
+        if (onChatClick != null) {
+            Box(
+                Modifier.fillMaxSize().padding(16.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                ChatFab(onClick = onChatClick)
             }
         }
     }

@@ -209,35 +209,38 @@ fun HomeScreen(
         // Schwebende Leiste unten, damit oben nichts das Foto verdeckt.
         // Alle Elemente sind gleich hoch und haben rundherum denselben Abstand,
         // so laufen die Rundungen von Leiste und Knöpfen parallel.
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 16.dp)
-                .shadow(8.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Color(0xFF2A1D1F))
-                .padding(BarPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (pages.size > 1) {
-                // Die Einstellungen haben ihr eigenes Zahnrad, keinen Reiter in der Leiste
-                ModeSwitch(pager.currentPage, pages.filter { it != HomePage.Settings }) { scope.launch { pager.animateScrollToPage(it) } }
-            }
-            Box(
+        // In den Einstellungen ist die Leiste überflüssig und bleibt versteckt.
+        if (pages[pager.currentPage] != HomePage.Settings) {
+            Row(
                 Modifier
-                    .size(BarItemHeight)
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 16.dp)
+                    .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
-                    .clickable(onClick = { scope.launch { pager.animateScrollToPage(settingsIndex) } }),
-                contentAlignment = Alignment.Center,
+                    .background(Color(0xFF2A1D1F))
+                    .padding(BarPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.settings),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                if (pages.size > 1) {
+                    // Die Einstellungen haben ihr eigenes Zahnrad, keinen Reiter in der Leiste
+                    ModeSwitch(pager.currentPage, pages.filter { it != HomePage.Settings }) { scope.launch { pager.animateScrollToPage(it) } }
+                }
+                Box(
+                    Modifier
+                        .size(BarItemHeight)
+                        .clip(CircleShape)
+                        .clickable(onClick = { scope.launch { pager.animateScrollToPage(settingsIndex) } }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.settings),
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
         // Auf der Momente-Seite: eigener schwebender Hinzufügen-Knopf rechts unten,

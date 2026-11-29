@@ -111,6 +111,8 @@ class MainActivity : ComponentActivity() {
                 var showGuide by rememberSaveable { mutableStateOf(false) }
                 var editingPhoto by rememberSaveable { mutableStateOf(false) }
                 var showLicenses by rememberSaveable { mutableStateOf(false) }
+                // Lizenzen/Anleitung aus den Einstellungen geöffnet: danach zurück dorthin
+                var returnToSettings by rememberSaveable { mutableStateOf(false) }
                 // Moment-Editor: null = zu, "" = neuer Moment, sonst ID; dazu optional ein vorgeschlagener Titel
                 var editingMoment by rememberSaveable { mutableStateOf<String?>(null) }
                 var momentSuggestion by rememberSaveable { mutableStateOf<String?>(null) }
@@ -158,6 +160,7 @@ class MainActivity : ComponentActivity() {
                     if (settings?.onboardingDone != true) return@LaunchedEffect
                     vm.jump.value = null
                     showLicenses = false
+                    returnToSettings = false
                     editingPhoto = false
                     if (target == "moment") {
                         momentSuggestion = null
@@ -254,10 +257,22 @@ class MainActivity : ComponentActivity() {
                 // ob es wirklich eine Sicherung ist, prüft die App beim Laden selbst
                 fun loadBackup() = backupLoader.launch(arrayOf("*/*"))
 
+                // Lizenzen/Anleitung schließen: aus den Einstellungen geöffnet, geht es
+                // zurück zu den Einstellungen — der Blättern-Zustand geht beim Wechsel
+                // verloren und würde sonst auf der letzten Inhaltsseite landen.
+                fun closeLicenses() {
+                    showLicenses = false
+                    if (returnToSettings) { homeJump = "settings"; returnToSettings = false }
+                }
+                fun closeGuide() {
+                    showGuide = false
+                    if (returnToSettings) { homeJump = "settings"; returnToSettings = false }
+                }
+
                 BackHandler(enabled = showCloudRestore || showPartnerSync || showGuide || editingPhoto || editingMoment != null || showLicenses) {
                     when {
-                        showGuide -> showGuide = false
-                        showLicenses -> showLicenses = false
+                        showGuide -> closeGuide()
+                        showLicenses -> closeLicenses()
                         showCloudRestore -> showCloudRestore = false
                         showPartnerSync -> showPartnerSync = false
                         editingMoment != null -> editingMoment = null
@@ -310,7 +325,7 @@ class MainActivity : ComponentActivity() {
                             }
                             if (s == null) return@AnimatedContent
                             when (target) {
-                                "licenses" -> LicensesScreen(onBack = { showLicenses = false })
+                                "licenses" -> LicensesScreen(onBack = ::closeLicenses)
                                 "moment" -> MomentEditorScreen(
                                     existing = s.moments.firstOrNull { it.id == editingMoment },
                                     suggestedTitle = momentSuggestion,
@@ -342,7 +357,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { showCloudRestore = false },
                                     onRestored = { showCloudRestore = false },
                                 )
-                                "guide" -> GuideScreen(onBack = { showGuide = false })
+                                "guide" -> GuideScreen(onBack = ::closeGuide)
                                 "partner-sync" -> PartnerSyncPage(
                                     settings = s,
                                     pairings = pairings,
@@ -444,7 +459,7 @@ class MainActivity : ComponentActivity() {
                                             onCheckUpdates = vm::checkUpdatesNow,
                                             onOpenUpdate = vm::installUpdate,
                                             updateProgress = updateProgress,
-                                            onOpenLicenses = { showLicenses = true },
+                                            onOpenLicenses = { returnToSettings = true; showLicenses = true },
                                             onAddSlidesFor = ::pickSlides,
                                             onRemoveSlideFor = { relationshipId, path -> vm.removeSlide(path, relationshipId) },
                                             onExportBackup = ::saveBackup,
@@ -477,7 +492,7 @@ class MainActivity : ComponentActivity() {
                                                 onUnpair = vm::unpair,
                                                 onSend = vm::shareSync,
                                                 onOpen = { syncOpener.launch(arrayOf("*/*")) },
-                                                onGuide = { showGuide = true },
+                                                onGuide = { returnToSettings = true; showGuide = true },
                                             ),
                                         )
                                     },

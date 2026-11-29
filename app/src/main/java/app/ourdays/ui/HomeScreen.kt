@@ -126,7 +126,7 @@ fun HomeScreen(
     pairedIds: Set<String> = emptySet(),
     /** Kopplungen je Beziehung (für den Raum-Code der Spiele) */
     pairings: Map<String, app.ourdays.data.Pairing> = emptyMap(),
-    /** Von einer App-Abkürzung: "live" springt zum Live-Zähler */
+    /** Von einer App-Abkürzung ("live") oder nach Lizenzen/Anleitung aus den Einstellungen ("settings") */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
     /** Inhalt der Einstellungsseite (letzte Seite im Blättern); onBack blättert zurück */
@@ -163,7 +163,11 @@ fun HomeScreen(
     }
     LaunchedEffect(jumpTo) {
         if (jumpTo == null) return@LaunchedEffect
-        val index = if (jumpTo == "live") pages.indexOf(HomePage.Live) else -1
+        val index = when (jumpTo) {
+            "live" -> pages.indexOf(HomePage.Live)
+            "settings" -> settingsIndex
+            else -> -1
+        }
         if (index >= 0) pager.scrollToPage(index)
         onJumped()
     }

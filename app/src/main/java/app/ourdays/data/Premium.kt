@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.json.JSONObject
 import ourdays.app.BuildConfig
 
 private val PREMIUM_REDEEMED = booleanPreferencesKey("premium_redeemed")
@@ -61,21 +60,35 @@ data class RedeemCode(
         fun normalize(raw: String): String =
             raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
-        /** null when the node does not exist ("null" body) or is unreadable */
+        /**
+         * Hand-rolled for this one flat object: org.json.JSONObject is an
+         * Android framework stub in local unit tests, so parsing must stay
+         * pure Kotlin. null when the node does not exist ("null" body) or is
+         * unreadable.
+         */
         fun parse(json: String?): RedeemCode? {
             if (json.isNullOrBlank() || json.trim() == "null") return null
-            return runCatching {
-                val o = JSONObject(json)
-                val maxUses = o.getInt("maxUses")
-                val usedCount = o.optInt("usedCount", 0)
-                if (maxUses < 1 || usedCount < 0) return null
-                RedeemCode(
-                    maxUses = maxUses,
-                    usedCount = usedCount,
-                    expiresAtMillis = if (o.isNull("expiresAtMillis")) null else o.optLong("expiresAtMillis"),
-                    note = if (o.isNull("note")) null else o.optString("note").takeIf { it.isNotBlank() },
-                )
-            }.getOrNull()
+            val maxUses = intField(json, "maxUses") ?: return null
+            val usedCount = intField(json, "usedCount") ?: 0
+            if (maxUses < 1 || usedCount < 0) return null
+            return RedeemCode(
+                maxUses = maxUses,
+                usedCount = usedCount,
+                expiresAtMillis = longField(json, "expiresAtMillis"),
+                note = stringField(json, "note")?.takeIf { it.isNotBlank() },
+            )
+        }
+
+        private fun intField(json: String, name: String): Int? =
+            longField(json, name)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
+
+        private fun longField(json: String, name: String): Long? =
+            Regex(""""$name"\s*:\s*(-?\d+)""").find(json)?.groupValues?.get(1)?.toLongOrNull()
+
+        private fun stringField(json: String, name: String): String? {
+            val raw = Regex(""""$name"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+                .find(json)?.groupValues?.get(1) ?: return null
+            return raw.replace("\\\"", "\"").replace("\\\\", "\\")
         }
     }
 

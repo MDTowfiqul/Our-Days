@@ -29,12 +29,20 @@ import ourdays.app.R
 
 /**
  * Schriftauswahl: jede Schrift wird in sich selbst gezeigt. Ein Tipp wechselt die Schrift sofort
- * in der ganzen App, so sieht man direkt, wie sie wirkt.
+ * in der ganzen App, so sieht man direkt, wie sie wirkt. Premium-Schriften sind ohne Premium
+ * gesperrt (Tippen führt zum Einlösen); in Builds ohne Premium erscheinen sie gar nicht erst.
  */
 @Composable
-fun FontDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+fun FontDialog(
+    selected: String,
+    isPremium: Boolean,
+    premiumAvailable: Boolean,
+    onSelect: (String) -> Unit,
+    onLocked: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val current = AppFonts.find(selected).id
-    val fonts = AppFonts.all
+    val fonts = AppFonts.forPicker(premiumAvailable, isPremium)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.TextFields, null) },
@@ -42,24 +50,29 @@ fun FontDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Un
         text = {
             // Normale Spalte statt LazyColumn: Dialoge vertragen keine Lazy-Listen
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                fonts.forEachIndexed { index, font ->
-                    if (index == 0 || fonts[index - 1].group != font.group) {
+                var lastGroup = -1
+                fonts.forEach { font ->
+                    if (font.group != lastGroup) {
+                        lastGroup = font.group
                         Text(
                             stringResource(font.group),
                             style = LabelCaps,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = if (index == 0) 0.dp else 16.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(top = if (font == fonts.first()) 0.dp else 16.dp, bottom = 4.dp),
                         )
                     }
+                    val locked = font.premium && !isPremium
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = font.id == current, role = Role.RadioButton) { onSelect(font.id) }
+                            .selectable(selected = font.id == current, role = Role.RadioButton) {
+                                if (locked) onLocked() else onSelect(font.id)
+                            }
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = font.id == current, onClick = null)
-                        Column(Modifier.padding(start = 12.dp)) {
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
                             Text(
                                 font.label(),
                                 fontFamily = font.heading,
@@ -73,6 +86,7 @@ fun FontDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Un
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        if (locked) LockedBadge()
                     }
                 }
             }

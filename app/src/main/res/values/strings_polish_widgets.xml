@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Strings for the widgets added in the November 2026 polish round.
+    Kept separate from strings.xml (owned by the premium workstream).
+-->
+<resources>
+    <!-- Live counter widget: the Live tab as a widget -->
+    <string name="widget_live_name">Live counter</string>
+    <string name="widget_live_description">Your time together, live from the Live tab</string>
+    <string name="widget_live_hours">%1$s hours · %2$s minutes</string>
+    <!-- Moments widget: recent moments with quick add -->
+    <string name="widget_moments_name">Moments</string>
+    <string name="widget_moments_description">Your recent moments, with quick add</string>
+    <string name="widget_moments_empty">No moments yet</string>
+    <string name="widget_moments_empty_hint">Add your first moment</string>
+    <!-- Special moments widget: highlighted moments (those with a photo) -->
+    <string name="widget_special_moments_name">Special moments</string>
+    <string name="widget_special_moments_description">Your highlighted moments with photos</string>
+    <string name="widget_special_moments_empty">No special moments yet</string>
+    <string name="widget_special_moments_empty_hint">Add a photo to a moment to highlight it</string>
+    <!-- Special day countdown widget: days until the next special day -->
+    <string name="widget_special_day_name">Special day countdown</string>
+    <string name="widget_special_day_description">Days until your next special day</string>
+
+    <!-- Love card preview (widget picker): example names, as on the home screen -->
+    <string name="widget_card_preview_names" translatable="false">Towfiqul ❤️ Ainon</string>
+
+    <!-- Static preview texts for the new widgets in the widget picker -->
+    <string name="widget_live_preview_detail">5 months · 3 days</string>
+    <string name="widget_live_preview_hours">3,672 hours · 14 minutes</string>
+    <string name="widget_moments_preview_first">First date</string>
+    <string name="widget_moments_preview_second">Holiday by the sea</string>
+    <string name="widget_special_moments_preview_first">First date</string>
+    <string name="widget_special_moments_preview_second">Our anniversary trip</string>
+    <string name="widget_special_day_preview_title">1-year anniversary</string>
+</resources>

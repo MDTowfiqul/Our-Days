@@ -19,19 +19,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.heightIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -109,7 +111,8 @@ import java.time.temporal.ChronoUnit
 fun HomeScreen(
     settings: LoveSettings,
     today: LocalDate,
-    onOpenSettings: () -> Unit,
+    /** Bleibt für bestehende Aufrufer bestehen; das Zahnrad blättert jetzt zur Einstellungsseite */
+    onOpenSettings: () -> Unit = {},
     onPageChange: (Int) -> Unit,
     onAddMoment: (String?) -> Unit = {},
     onOpenMoment: (app.ourdays.data.Moment) -> Unit = {},
@@ -123,26 +126,48 @@ fun HomeScreen(
     pairedIds: Set<String> = emptySet(),
     /** Kopplungen je Beziehung (für den Raum-Code der Spiele) */
     pairings: Map<String, app.ourdays.data.Pairing> = emptyMap(),
-    /** Von einer App-Abkürzung: "live" springt zum Live-Zähler */
+    /** Von einer App-Abkürzung ("live") oder nach Lizenzen/Anleitung aus den Einstellungen ("settings") */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
+    /** Inhalt der Einstellungsseite (letzte Seite im Blättern); onBack blättert zurück */
+    settingsContent: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
-    // Momente lassen sich in den Einstellungen ausblenden, Spaß ist immer da
+    // Momente lassen sich in den Einstellungen ausblenden, Spaß ist immer da;
+    // die Einstellungen sind die letzte Seite, damit man von den Momenten zu ihnen wischen kann
     val pages = listOfNotNull(
         HomePage.Overview,
         HomePage.Live.takeIf { settings.showLive },
         HomePage.Fun,
         HomePage.Moments.takeIf { settings.showMoments },
+        HomePage.Settings,
     )
     val pageCount = pages.size
-    val pager = rememberPagerState(initialPage = settings.homePage.coerceIn(0, pageCount - 1)) { pageCount }
+    val settingsIndex = pages.indexOf(HomePage.Settings)
+    // Die Einstellungen sind keine Startseite: Wer die App dort verlässt,
+    // landet beim nächsten Start wieder auf der vorherigen Inhaltsseite
+    val initialPage = settings.homePage.coerceIn(0, pageCount - 1)
+        .let { if (it == settingsIndex) 0 else it }
+    val pager = rememberPagerState(initialPage = initialPage) { pageCount }
     val scope = rememberCoroutineScope()
+    // Letzte Inhaltsseite (ohne Einstellungen), damit Zurück aus den Einstellungen dorthin führt
+    var lastContentPage by remember { mutableIntStateOf(initialPage) }
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.drop(1).collect(onPageChange)
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            if (pages.getOrNull(page) == HomePage.Settings) return@collect
+            lastContentPage = page
+            onPageChange(page)
+        }
+    }
+    BackHandler(enabled = pager.currentPage == settingsIndex) {
+        scope.launch { pager.animateScrollToPage(lastContentPage) }
     }
     LaunchedEffect(jumpTo) {
         if (jumpTo == null) return@LaunchedEffect
-        val index = if (jumpTo == "live") pages.indexOf(HomePage.Live) else -1
+        val index = when (jumpTo) {
+            "live" -> pages.indexOf(HomePage.Live)
+            "settings" -> settingsIndex
+            else -> -1
+        }
         if (index >= 0) pager.scrollToPage(index)
         onJumped()
     }
@@ -167,6 +192,16 @@ fun HomeScreen(
                     onOpen = onOpenMoment,
                     onNewestFirst = onNewestFirst,
                 )
+                HomePage.Settings -> Box(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(bottom = 72.dp),
+                ) {
+                    settingsContent {
+                        scope.launch { pager.animateScrollToPage(lastContentPage) }
+                    }
+                }
             }
         }
         // Kleine Feier an Jahrestagen und runden Tagen
@@ -187,13 +222,14 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (pages.size > 1) {
-                ModeSwitch(pager.currentPage, pages) { scope.launch { pager.animateScrollToPage(it) } }
+                // Die Einstellungen haben ihr eigenes Zahnrad, keinen Reiter in der Leiste
+                ModeSwitch(pager.currentPage, pages.filter { it != HomePage.Settings }) { scope.launch { pager.animateScrollToPage(it) } }
             }
             Box(
                 Modifier
                     .size(BarItemHeight)
                     .clip(CircleShape)
-                    .clickable(onClick = onOpenSettings),
+                    .clickable(onClick = { scope.launch { pager.animateScrollToPage(settingsIndex) } }),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -242,6 +278,7 @@ private enum class HomePage(@androidx.annotation.StringRes val label: Int) {
     Live(R.string.tab_live),
     Fun(R.string.tab_fun),
     Moments(R.string.tab_moments),
+    Settings(R.string.settings),
 }
 
 private val BarItemHeight = 36.dp
@@ -385,78 +422,71 @@ internal fun Hero(settings: LoveSettings, onSelect: (String) -> Unit) {
 @Composable
 fun NamesOverlay(settings: LoveSettings, modifier: Modifier = Modifier) {
     val names = if (settings.showAll) settings.people.map { it.name } else settings.memberNames()
+    // Eine Größe für alle: die Reihe schrumpft als Ganzes, statt dass Namen
+    // unterschiedlich groß werden oder untereinander rutschen
     NamesRow(
         names,
-        if (names.size > 2) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium,
-        heart = if (names.size > 2) 24.dp else 30.dp,
+        MaterialTheme.typography.displayMedium,
+        heart = 30.dp,
         modifier = modifier.padding(start = 24.dp, end = 24.dp, bottom = 48.dp),
     )
 }
 
-/** Namen mit schlagendem Herz dazwischen, mittig. Zwei Namen stehen in einer Zeile oder
- *  untereinander — Name, Herz, Name. Ab vier Namen liegen sie in Reihen zu dritt,
- *  kleiner gesetzt, damit sie das Titelbild nicht verdecken:
- *  A ❤ B ❤ C ❤ / D ❤ E ❤ F — das Herz am Reihenende verbindet zur nächsten Reihe. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Anreden, die vor dem eigentlichen Vornamen stehen („MD. Tariqul Islam“ → „Tariqul“) */
+private val Honorifics = setOf(
+    "md", "md.", "dr", "dr.", "mr", "mr.", "mrs", "mrs.", "ms", "ms.", "miss",
+    "engr", "engr.", "adv", "adv.", "prof", "prof.", "haji", "hajj", "al-hajj",
+    "alhajj", "maulana", "moulana", "mufti", "sheikh", "shaikh", "hafez", "qari",
+)
+
+/**
+ * Rufname: erster Name ohne Anrede. „MD. Tariqul Islam“ wird „Tariqul“,
+ * „Ainon“ bleibt „Ainon“, leer bleibt leer.
+ */
+fun firstName(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val first = parts.firstOrNull { it.lowercase() !in Honorifics } ?: parts.firstOrNull().orEmpty()
+    return first.trimEnd('.', ',')
+}
+
+/**
+ * Namen mit schlagendem Herz dazwischen, immer in EINER mittigen Reihe:
+ * nur Vornamen, alle in derselben Größe. Passt die Reihe nicht, schrumpft
+ * sie als Ganzes; zur Not kürzt ein Name mit „…“ statt überzulaufen.
+ */
 @Composable
 fun NamesRow(names: List<String>, style: TextStyle, heart: Dp, modifier: Modifier = Modifier) {
+    if (names.isEmpty()) return
+    val firstNames = remember(names) { names.map(::firstName) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val availablePx = with(density) { maxWidth.toPx() }
         val heartPx = with(density) { (heart * 1.8f).toPx() }
-        val oneLinePx = remember(names, style, heart) {
-            names.sumOf { measurer.measure(AnnotatedString(it), style).size.width.toDouble() } +
-                (names.size - 1).coerceAtLeast(0) * heartPx
+        val oneLinePx = remember(firstNames, style, heart) {
+            firstNames.sumOf { measurer.measure(AnnotatedString(it), style).size.width.toDouble() } +
+                (firstNames.size - 1).coerceAtLeast(0) * heartPx
         }
-        // Breiteste Reihe im Raster (Namen + Herzen dazwischen und am Reihenende)
-        val rows = if (names.size >= 4) names.chunked(3) else emptyList()
-        val gridRowPx = remember(names, style, heart) {
-            rows.mapIndexed { ri, row ->
-                row.sumOf { measurer.measure(AnnotatedString(it), style).size.width.toDouble() } +
-                    (row.size - 1 + if (ri < rows.size - 1) 1 else 0) * heartPx
-            }.maxOrNull() ?: 0.0
-        }
-        if (names.size >= 4) {
-            // 0,97 lässt Luft für kleine Unterschiede zwischen Messen und Zeichnen;
-            // die Untergrenze 0,35 reicht auch für drei lange Namen in einer Reihe
-            val scale = (availablePx * 0.97f / gridRowPx.toFloat()).coerceIn(0.35f, 1f)
-            val rowStyle = style.copy(fontSize = style.fontSize * scale)
-            val rowHeart = heart * scale
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                rows.forEachIndexed { ri, row ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        row.forEachIndexed { i, name ->
-                            if (i > 0) BeatingHeart(Modifier.padding(horizontal = rowHeart * 0.4f), size = rowHeart)
-                            Text(name, style = rowStyle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (ri < rows.size - 1) BeatingHeart(Modifier.padding(horizontal = rowHeart * 0.4f), size = rowHeart)
-                    }
-                }
-            }
-        } else if (oneLinePx > availablePx) {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                names.forEachIndexed { i, name ->
-                    if (i > 0) BeatingHeart(Modifier.padding(vertical = 2.dp), size = heart)
-                    Text(name, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        } else {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                names.forEachIndexed { i, name ->
-                    if (i > 0) BeatingHeart(Modifier.padding(horizontal = heart * 0.4f), size = heart)
-                    Text(name, style = style, color = Color.White, maxLines = 1)
-                }
+        // 0,97 lässt Luft für kleine Unterschiede zwischen Messen und Zeichnen;
+        // die Untergrenze 0,3 reicht auch für viele lange Vornamen in einer Reihe
+        val scale = (availablePx * 0.97f / oneLinePx.toFloat()).coerceIn(0.3f, 1f)
+        val rowStyle = style.copy(fontSize = style.fontSize * scale)
+        val rowHeart = heart * scale
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            firstNames.forEachIndexed { i, name ->
+                if (i > 0) BeatingHeart(Modifier.padding(horizontal = rowHeart * 0.4f), size = rowHeart)
+                Text(
+                    name,
+                    style = rowStyle,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
             }
         }
     }

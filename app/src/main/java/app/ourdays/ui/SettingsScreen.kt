@@ -27,9 +27,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -38,9 +36,11 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,6 +62,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CardGiftcard
 import app.ourdays.data.REMIND_OPTIONS
 import app.ourdays.data.AutoBackup
+import app.ourdays.data.Premium
+import app.ourdays.cloud.RedeemClient
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.NewReleases
@@ -188,6 +191,8 @@ fun SettingsScreen(
     onRemindBefore: (Int) -> Unit = {},
     onTestNotification: () -> Unit = {},
     onAddWidget: () -> Unit = {},
+    /** Kein Knopf mehr in den Einstellungen (Abschnitt Appearance) — der Editor
+     *  selbst lebt weiter und wird von der Einrichtung aus erreicht */
     onAdjustPhoto: () -> Unit = {},
     onRestartOnboarding: () -> Unit = {},
     onResetAll: () -> Unit = {},
@@ -237,8 +242,14 @@ fun SettingsScreen(
     /** Beziehung, deren Diashow gerade bearbeitet wird (null = gemeinsame Diashow) */
     var slidesFor by remember { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableStateOf(initialPage) }
-    BackHandler(enabled = page != null) { page = null }
+    /** "person"/"relationship", wenn die kostenlose Grenze beim Hinzufügen erreicht ist */
+    var premiumLimit by remember { mutableStateOf<String?>(null) }
+    /** Premium gibt es in GitHub-/F-Droid-Builds gar nicht — dort erscheint nichts davon */
+    val premiumAvailable = Premium.isPremiumAvailable()
     val context = LocalContext.current
+    val premiumFlow = remember(context) { Premium.isPremiumFlow(context) }
+    val isPremium by premiumFlow.collectAsState(initial = false)
+    BackHandler(enabled = page != null) { page = null }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
@@ -275,6 +286,8 @@ fun SettingsScreen(
                         languageLabel = languageLabel(language),
                         onLanguage = { dialog = "language" },
                         onOpen = { page = it },
+                        isPremium = isPremium,
+                        premiumAvailable = premiumAvailable,
                     )
                     SettingsPage.Couple -> {
                         if (!settings.isPoly) {
@@ -299,7 +312,10 @@ fun SettingsScreen(
                             }
                             if (settings.people.size < MAX_PEOPLE) {
                                 Divider()
-                                Row(Icons.Rounded.PersonAdd, stringResource(R.string.add_person), null) { dialog = "person:" }
+                                Row(Icons.Rounded.PersonAdd, stringResource(R.string.add_person), null) {
+                                    if (Premium.canAddPerson(settings.people.size, isPremium)) dialog = "person:"
+                                    else premiumLimit = "person"
+                                }
                             }
                         }
                         Section(stringResource(R.string.section_relationships)) {
@@ -324,24 +340,26 @@ fun SettingsScreen(
                             }
                             if (settings.relationships.size < MAX_RELATIONSHIPS) {
                                 Divider()
-                                Row(Icons.Rounded.Add, stringResource(R.string.add_relationship), null) { dialog = "rel:" }
+                                Row(Icons.Rounded.Add, stringResource(R.string.add_relationship), null) {
+                                    if (Premium.canAddRelationship(settings.relationships.size, isPremium)) dialog = "rel:"
+                                    else premiumLimit = "relationship"
+                                }
                             }
                         }
                     }
                     SettingsPage.Photo -> Section(null) {
                         Row(Icons.Rounded.AddPhotoAlternate, stringResource(R.string.pick_own_photo), null) { dialog = "photo_for" }
                         Divider()
-                        if (settings.photoPath != null || settings.photos.isNotEmpty()) {
-                            Row(Icons.Rounded.Crop, stringResource(R.string.adjust_crop), null, onClick = onAdjustPhoto)
-                            Divider()
-                        }
-                        Row(Icons.Rounded.Collections, stringResource(R.string.pick_preset), null) { dialog = "presets" }
-                        Divider()
                         Row(Icons.Rounded.RestartAlt, stringResource(R.string.reset_photo), null, onClick = onResetPhoto)
                         Divider()
                         Row(Icons.Rounded.TextFields, stringResource(R.string.font_title), AppFonts.find(settings.font).label()) { dialog = "font" }
                         Divider()
-                        Row(Icons.Rounded.Palette, stringResource(R.string.theme_title), stringResource(AppThemes.find(settings.theme).label)) { dialog = "theme" }
+                        Row(
+                            Icons.Rounded.Palette,
+                            stringResource(R.string.theme_title),
+                            stringResource(AppThemes.find(settings.theme).label) + ", " +
+                                stringResource(Presets.getOrElse(settings.presetIndex) { Presets[0] }.name),
+                        ) { dialog = "theme" }
                     }
                     SettingsPage.Privacy -> Section(null) {
                         ListItem(
@@ -439,46 +457,75 @@ fun SettingsScreen(
                     }
                     SettingsPage.Sync -> SyncPage(settings, pairings, sync)
                     SettingsPage.Cloud -> CloudBackupScreen()
-                    SettingsPage.Backup -> Section(null) {
-                        ListItem(
-                            headlineContent = { Text(stringResource(R.string.backup_export)) },
-                            supportingContent = { Text(stringResource(R.string.backup_export_summary)) },
-                            leadingContent = { Icon(Icons.Rounded.Backup, null) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable(onClick = onExportBackup),
-                        )
-                        Divider()
-                        ListItem(
-                            headlineContent = { Text(stringResource(R.string.backup_import)) },
-                            supportingContent = { Text(stringResource(R.string.backup_import_summary)) },
-                            leadingContent = { Icon(Icons.Rounded.Restore, null) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable { dialog = "import" },
-                        )
-                        Divider()
-                        ListItem(
-                            headlineContent = { Text(stringResource(R.string.backup_auto)) },
-                            supportingContent = {
-                                Text(
-                                    when {
-                                        autoBackup == null -> stringResource(R.string.backup_auto_summary)
-                                        autoBackup.last > 0 -> stringResource(
-                                            R.string.backup_auto_last,
-                                            autoBackup.folderName,
-                                            Texts.mediumDate(
-                                                java.time.Instant.ofEpochMilli(autoBackup.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
-                                            ),
-                                        )
-                                        else -> stringResource(R.string.backup_auto_folder, autoBackup.folderName)
-                                    },
-                                )
-                            },
-                            leadingContent = { Icon(Icons.Rounded.EventRepeat, null) },
-                            trailingContent = { Switch(checked = autoBackup != null, onCheckedChange = onAutoBackup) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable { onAutoBackup(autoBackup == null) },
-                        )
+                    SettingsPage.Backup -> {
+                        Section(null) {
+                            ListItem(
+                                headlineContent = { Text(stringResource(R.string.backup_export)) },
+                                supportingContent = { Text(stringResource(R.string.backup_export_summary)) },
+                                leadingContent = { Icon(Icons.Rounded.Backup, null) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable(onClick = onExportBackup),
+                            )
+                            Divider()
+                            ListItem(
+                                headlineContent = { Text(stringResource(R.string.backup_import)) },
+                                supportingContent = { Text(stringResource(R.string.backup_import_summary)) },
+                                leadingContent = { Icon(Icons.Rounded.Restore, null) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { dialog = "import" },
+                            )
+                            Divider()
+                            ListItem(
+                                headlineContent = { Text(stringResource(R.string.backup_auto)) },
+                                supportingContent = {
+                                    Text(
+                                        when {
+                                            autoBackup == null -> stringResource(R.string.backup_auto_summary)
+                                            autoBackup.last > 0 -> stringResource(
+                                                R.string.backup_auto_last,
+                                                autoBackup.folderName,
+                                                Texts.mediumDate(
+                                                    java.time.Instant.ofEpochMilli(autoBackup.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                                                ),
+                                            )
+                                            else -> stringResource(R.string.backup_auto_folder, autoBackup.folderName)
+                                        },
+                                    )
+                                },
+                                leadingContent = { Icon(Icons.Rounded.EventRepeat, null) },
+                                trailingContent = { Switch(checked = autoBackup != null, onCheckedChange = onAutoBackup) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { onAutoBackup(autoBackup == null) },
+                            )
+                        }
+                        // Cloud-Sicherung (Telegram und Google Drive) ist Premium und wohnt
+                        // hier statt als eigener Eintrag in der Übersicht; ohne Premium
+                        // erscheint dieser Abschnitt gar nicht.
+                        if (premiumAvailable) {
+                            Section(stringResource(R.string.cloud_title)) {
+                                if (isPremium) {
+                                    ListItem(
+                                        headlineContent = { Text(stringResource(R.string.cloud_title)) },
+                                        supportingContent = { Text(cloudBackupSummary()) },
+                                        leadingContent = { Icon(Icons.Rounded.CloudUpload, null) },
+                                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                        modifier = Modifier.clickable { page = SettingsPage.Cloud },
+                                    )
+                                } else {
+                                    ListItem(
+                                        headlineContent = { Text(stringResource(R.string.cloud_title)) },
+                                        supportingContent = { Text(stringResource(R.string.premium_cloud_locked)) },
+                                        leadingContent = { Icon(Icons.Rounded.Lock, null) },
+                                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                        modifier = Modifier.clickable { page = SettingsPage.Premium },
+                                    )
+                                }
+                            }
+                        }
                     }
+                    SettingsPage.Premium -> RedeemPage(isPremium = isPremium)
                     SettingsPage.About -> {
                         if (BuildConfig.UPDATE_CHECK) {
                             Section(stringResource(R.string.section_updates)) {
@@ -686,64 +733,43 @@ fun SettingsScreen(
             dialog = null
             onLanguage(it)
         }
-        "font" -> FontDialog(settings.font, onSelect = onFont, onDismiss = { dialog = null })
-        "theme" -> ThemeDialog(settings.theme, onSelect = onTheme, onDismiss = { dialog = null })
-        "presets" -> PresetDialog(settings.presetIndex, onDismiss = { dialog = null }) {
-            onPreset(it)
-            dialog = null
-        }
-        // Foto wählen: für alle zusammen oder für eine einzelne Beziehung
-        "photo_for" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            icon = { Icon(Icons.Rounded.AddPhotoAlternate, null) },
-            title = { Text(stringResource(R.string.photo_for_title)) },
-            text = {
-                Column {
-                    PhotoForRow(
-                        name = stringResource(R.string.photo_for_all),
-                        subtitle = stringResource(R.string.photo_for_shared),
-                        hasOwnPhoto = false,
-                        onPick = {
-                            dialog = null
-                            onPickPhotoFor(null)
-                        },
-                        onRemove = null,
-                        onSlides = {
-                            slidesFor = null
-                            dialog = "slides"
-                        },
-                    )
-                    Divider()
-                    settings.relationships.forEach { r ->
-                        val own = settings.photos.containsKey(r.id)
-                        PhotoForRow(
-                            name = settings.namesOf(r),
-                            subtitle = stringResource(
-                                if (own) R.string.photo_for_own else R.string.photo_for_shared,
-                            ),
-                            hasOwnPhoto = own,
-                            onPick = {
-                                dialog = null
-                                onPickPhotoFor(r.id)
-                            },
-                            onRemove = if (own) {
-                                {
-                                    onRemovePhoto(r.id)
-                                    dialog = null
-                                }
-                            } else {
-                                null
-                            },
-                            onSlides = {
-                                slidesFor = r.id
-                                dialog = "slides"
-                            },
-                        )
-                        Divider()
-                    }
-                }
+        "font" -> FontDialog(
+            settings.font,
+            isPremium = isPremium,
+            premiumAvailable = premiumAvailable,
+            onSelect = onFont,
+            onLocked = {
+                dialog = null
+                page = SettingsPage.Premium
             },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.close)) } },
+            onDismiss = { dialog = null },
+        )
+        "theme" -> ThemeDialog(
+            selected = settings.theme,
+            presetIndex = settings.presetIndex,
+            isPremium = isPremium,
+            premiumAvailable = premiumAvailable,
+            onSelectTheme = onTheme,
+            onSelectPreset = onPreset,
+            onLocked = {
+                dialog = null
+                page = SettingsPage.Premium
+            },
+            onDismiss = { dialog = null },
+        )
+        // Foto wählen: für alle zusammen oder für eine einzelne Beziehung
+        "photo_for" -> PhotoForDialog(
+            settings = settings,
+            onDismiss = { dialog = null },
+            onPickPhotoFor = {
+                dialog = null
+                onPickPhotoFor(it)
+            },
+            onRemovePhoto = onRemovePhoto,
+            onSlidesFor = {
+                slidesFor = it
+                dialog = "slides"
+            },
         )
         "slides" -> SlidesDialog(
             slides = if (slidesFor == null) settings.slides else settings.slidesByRelationship[slidesFor].orEmpty(),
@@ -777,6 +803,29 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { uri.openUri(Web.page("privacy", context)) }) { Text(stringResource(R.string.privacy_full)) }
             },
+        )
+    }
+    // Kostenlose Grenze beim Hinzufügen erreicht: nur die Meldung, kein Kauf-Dialog
+    premiumLimit?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { premiumLimit = null },
+            icon = { Icon(Icons.Rounded.CardGiftcard, null) },
+            title = { Text(stringResource(R.string.premium_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (kind == "person") R.string.premium_limit_people
+                        else R.string.premium_limit_relationships,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    premiumLimit = null
+                    page = SettingsPage.Premium
+                }) { Text(stringResource(R.string.premium_redeem_button)) }
+            },
+            dismissButton = { TextButton(onClick = { premiumLimit = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -818,6 +867,7 @@ enum class SettingsPage(
     Photo(R.string.section_photo, Icons.Rounded.Palette, R.string.settings_group_app),
     Home(R.string.settings_home, Icons.Rounded.Dashboard, R.string.settings_group_app),
     Privacy(R.string.section_privacy, Icons.Rounded.Lock, R.string.settings_group_app),
+    Premium(R.string.premium_title, Icons.Rounded.CardGiftcard, R.string.settings_group_app),
     Backup(R.string.section_backup, Icons.Rounded.Backup, R.string.settings_group_data),
     Cloud(R.string.cloud_title, Icons.Rounded.CloudUpload, R.string.settings_group_data),
     Sync(R.string.section_sync, Icons.Rounded.Sync, R.string.settings_group_data),
@@ -835,6 +885,8 @@ private fun Overview(
     languageLabel: String,
     onLanguage: () -> Unit,
     onOpen: (SettingsPage) -> Unit,
+    isPremium: Boolean = false,
+    premiumAvailable: Boolean = true,
 ) {
     val context = LocalContext.current
     val updateReady = BuildConfig.UPDATE_CHECK && settings.updateVersion != null &&
@@ -873,7 +925,11 @@ private fun Overview(
         },
         SettingsPage.Home to stringResource(R.string.settings_home_summary),
         SettingsPage.Backup to stringResource(R.string.settings_backup_summary),
-        SettingsPage.Cloud to cloudBackupSummary(),
+        SettingsPage.Premium to if (isPremium) {
+            stringResource(R.string.premium_unlocked)
+        } else {
+            stringResource(R.string.premium_needs_redeem)
+        },
         SettingsPage.Sync to stringResource(if (pairings.isNotEmpty()) R.string.sync_paired else R.string.sync_summary),
         SettingsPage.Reset to stringResource(R.string.reset_summary),
         SettingsPage.About to if (updateReady) {
@@ -882,7 +938,12 @@ private fun Overview(
             stringResource(R.string.version_value, BuildConfig.VERSION_NAME, BuildConfig.FLAVOR)
         },
     )
-    SettingsPage.entries.groupBy { it.group }.forEach { (group, pages) ->
+    // Die Cloud-Sicherung wohnt jetzt in der Backup-Seite, nicht mehr als eigener
+    // Eintrag; Premium erscheint nur in Builds, die Premium haben.
+    val shown = SettingsPage.entries.filter {
+        it != SettingsPage.Cloud && (it != SettingsPage.Premium || premiumAvailable)
+    }
+    shown.groupBy { it.group }.forEach { (group, pages) ->
       Section(stringResource(group)) {
         pages.forEachIndexed { i, p ->
             if (i > 0) Divider()
@@ -954,43 +1015,217 @@ private fun Row(icon: ImageVector, title: String, value: String?, onClick: () ->
     )
 }
 
-/** Zeile im „Foto für“-Dialog: tippen wählt ein Foto, das Kreuz entfernt ein eigenes Foto,
- *  das Diashow-Symbol öffnet die Diashow dieser Beziehung */
+/**
+ * „Foto für“-Dialog, neu geordnet: erst das gemeinsame Foto für alle, dann jede
+ * Beziehung als eigene Karte mit Foto-Vorschau, vollem Namen und drei
+ * beschrifteten Knöpfen — Foto wählen, eigenes Foto entfernen, Diashow.
+ * Früher stand alles in einer engen Zeile mit zwei kleinen Symbolen, lange Namen
+ * sind dabei umgebrochen und die Aktionen waren kaum zu finden.
+ */
 @Composable
-private fun PhotoForRow(
+private fun PhotoForDialog(
+    settings: LoveSettings,
+    onDismiss: () -> Unit,
+    onPickPhotoFor: (String?) -> Unit,
+    onRemovePhoto: (String) -> Unit,
+    onSlidesFor: (String?) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.AddPhotoAlternate, null) },
+        title = { Text(stringResource(R.string.photo_for_title)) },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.photo_for_hint), style = MaterialTheme.typography.bodyMedium)
+                PhotoForCard(
+                    name = stringResource(R.string.photo_for_all),
+                    subtitle = stringResource(R.string.photo_for_shared),
+                    photoPath = settings.photoPath,
+                    hasOwnPhoto = false,
+                    onPick = { onPickPhotoFor(null) },
+                    onRemove = null,
+                    onSlides = { onSlidesFor(null) },
+                )
+                settings.relationships.forEach { r ->
+                    val own = settings.photos.containsKey(r.id)
+                    PhotoForCard(
+                        name = settings.namesOf(r),
+                        subtitle = stringResource(if (own) R.string.photo_for_own else R.string.photo_for_shared),
+                        photoPath = settings.photoFor(r.id),
+                        hasOwnPhoto = own,
+                        onPick = { onPickPhotoFor(r.id) },
+                        onRemove = if (own) ({ onRemovePhoto(r.id) }) else null,
+                        onSlides = { onSlidesFor(r.id) },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+/** Eine Karte im „Foto für“-Dialog: Vorschau links, Name, darunter die Aktionen */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhotoForCard(
     name: String,
     subtitle: String,
+    photoPath: String?,
     hasOwnPhoto: Boolean,
     onPick: () -> Unit,
     onRemove: (() -> Unit)?,
     onSlides: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(name) },
-        supportingContent = { Text(subtitle, color = MaterialTheme.colorScheme.primary) },
-        leadingContent = { Icon(Icons.Rounded.AddPhotoAlternate, null) },
-        trailingContent = {
-            Row {
-                IconButton(onClick = onSlides) {
-                    Icon(Icons.Rounded.Slideshow, contentDescription = stringResource(R.string.slideshow))
-                }
-                if (hasOwnPhoto && onRemove != null) {
-                    IconButton(onClick = onRemove) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.remove))
-                    }
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PhotoThumb(photoPath, name, Modifier.size(48.dp))
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onPick),
-    )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPick) {
+                    Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(if (hasOwnPhoto) R.string.photo_for_change else R.string.photo_for_choose))
+                }
+                if (onRemove != null) {
+                    OutlinedButton(onClick = onRemove) {
+                        Icon(Icons.Rounded.Close, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.photo_for_remove))
+                    }
+                }
+                OutlinedButton(onClick = onSlides) {
+                    Icon(Icons.Rounded.Slideshow, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.slideshow))
+                }
+            }
+        }
+    }
+}
+
+/** Kleine runde Vorschau des Fotos, sonst der Anfangsbuchstabe als Platzhalter */
+@Composable
+private fun PhotoThumb(photoPath: String?, name: String, modifier: Modifier = Modifier) {
+    val file = photoPath?.let(::File)?.takeIf { it.exists() }
+    if (file != null) {
+        AsyncImage(
+            model = file,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(CircleShape),
+        )
+    } else {
+        Avatar(name, modifier)
+    }
+}
+
+/** Premium-Seite: Status und Code einlösen. Kein Kauf — Codes sind der einzige Weg. */
+@Composable
+private fun RedeemPage(isPremium: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    Section(null) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (isPremium || done) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.premium_unlocked)) },
+                    supportingContent = { Text(stringResource(R.string.premium_includes)) },
+                    leadingContent = {
+                        Icon(Icons.Rounded.CardGiftcard, null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            } else {
+                Text(stringResource(R.string.premium_includes), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.premium_redeem_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = {
+                        code = it
+                        failed = false
+                    },
+                    label = { Text(stringResource(R.string.premium_redeem_code)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                )
+                if (failed) {
+                    Text(
+                        stringResource(R.string.premium_redeem_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Button(
+                    onClick = {
+                        val entered = code
+                        busy = true
+                        failed = false
+                        scope.launch {
+                            val ok = RedeemClient.redeem(entered)
+                            busy = false
+                            if (ok) {
+                                Premium.setRedeemed(context)
+                                done = true
+                            } else {
+                                failed = true
+                            }
+                        }
+                    },
+                    enabled = code.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.padding(4.dp).size(18.dp))
+                    } else {
+                        Text(stringResource(R.string.premium_redeem_button))
+                    }
+                }
+                if (busy) {
+                    Text(
+                        stringResource(R.string.premium_redeem_checking),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Runder Anfangsbuchstabe als Bild für einen Menschen */
 @Composable
-private fun Avatar(name: String) {
+private fun Avatar(name: String, modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .size(40.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),

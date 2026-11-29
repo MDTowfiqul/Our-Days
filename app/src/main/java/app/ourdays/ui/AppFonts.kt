@@ -28,6 +28,8 @@ class AppFont(
     val scale: Float = 1f,
     /** Übersetzter Name statt [name], z. B. für die klassische Schrift */
     @StringRes val nameRes: Int? = null,
+    /** Premium-Schrift: frei sind Classic, Funnel, Fredoka und Poppins */
+    val premium: Boolean = false,
 )
 
 /** Anzeigename der Schrift in der gewählten Sprache */
@@ -69,17 +71,21 @@ object AppFonts {
                 ),
                 FontFamily(Font(R.font.poppins_regular, FontWeight.Normal), Font(R.font.poppins_semibold, FontWeight.SemiBold)),
             ),
-            AppFont("urbanist", "Urbanist", R.string.font_group_modern, variable(R.font.urbanist), variable(R.font.urbanist)),
-            AppFont("familjen_grotesk", "Familjen Grotesk", R.string.font_group_modern, variable(R.font.familjen_grotesk), variable(R.font.familjen_grotesk)),
-            AppFont("host_grotesk", "Host Grotesk", R.string.font_group_modern, variable(R.font.host_grotesk), variable(R.font.host_grotesk)),
+            AppFont("urbanist", "Urbanist", R.string.font_group_modern, variable(R.font.urbanist), variable(R.font.urbanist), premium = true),
+            AppFont("familjen_grotesk", "Familjen Grotesk", R.string.font_group_modern, variable(R.font.familjen_grotesk), variable(R.font.familjen_grotesk), premium = true),
+            AppFont("host_grotesk", "Host Grotesk", R.string.font_group_modern, variable(R.font.host_grotesk), variable(R.font.host_grotesk), premium = true),
             // Edel, mit Serifen
-            AppFont("abril_fatface", "Abril Fatface", R.string.font_group_serif, single(R.font.abril_fatface), variable(R.font.funnel_sans)),
-            AppFont("italiana", "Italiana", R.string.font_group_serif, single(R.font.italiana), variable(R.font.funnel_sans), 1.05f),
-            AppFont("gloock", "Gloock", R.string.font_group_serif, single(R.font.gloock), variable(R.font.funnel_sans)),
+            AppFont("abril_fatface", "Abril Fatface", R.string.font_group_serif, single(R.font.abril_fatface), variable(R.font.funnel_sans), premium = true),
+            AppFont("italiana", "Italiana", R.string.font_group_serif, single(R.font.italiana), variable(R.font.funnel_sans), 1.05f, premium = true),
+            AppFont("gloock", "Gloock", R.string.font_group_serif, single(R.font.gloock), variable(R.font.funnel_sans), premium = true),
             // Schreibschrift und Handschrift
-            AppFont("kalam", "Kalam", R.string.font_group_script, single(R.font.kalam), variable(R.font.funnel_sans)),
+            AppFont("kalam", "Kalam", R.string.font_group_script, single(R.font.kalam), variable(R.font.funnel_sans), premium = true),
         )
     }
+
+    /** Was der Font-Dialog zeigt: ohne Premium gar keine Premium-Schriften. */
+    fun forPicker(premiumAvailable: Boolean, isPremium: Boolean): List<AppFont> =
+        if (!premiumAvailable) all.filter { !it.premium } else all
 
     /**
      * Schriftdateien für die Widgets (Überschrift, Text), die nur Bilder statt Compose-Schriften kennen.

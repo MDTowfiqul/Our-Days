@@ -29,7 +29,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-private val Context.dataStore by preferencesDataStore(name = "love")
+internal val Context.dataStore by preferencesDataStore(name = "love")
 
 /** Mögliche Vorab-Erinnerungen in Tagen, 0 = aus */
 val REMIND_OPTIONS = listOf(0, 1, 7)

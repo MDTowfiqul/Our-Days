@@ -334,52 +334,52 @@ class ScreenshotTest {
     ) { MomentsScreen(withMoments, today.withDayOfMonth(20).minusMonths(5), {}, {}) }
 
     @Test
-    fun momentsPhotos() = shot(
-        "moments_photos",
+    fun momentsCalendarPhotos() = shot(
+        "moments_calendar_photos",
         lang = "bn",
-        before = { compose.onNodeWithText("ছবি").performClick() },
+        before = { compose.onNodeWithText("ক্যালেন্ডার").performClick() },
     ) { MomentsScreen(withMoments, today, {}, {}) }
 
     @Test
-    fun momentsCards() = shot(
-        "moments_cards",
+    fun momentsGallery() = shot(
+        "moments_gallery",
         lang = "bn",
-        before = { compose.onNodeWithText("কার্ড").performClick() },
+        before = { compose.onNodeWithText("Gallery").performClick() },
     ) { MomentsScreen(withMoments, today, {}, {}) }
 
     @Test
-    fun momentsPhotosNoPhotoDayOpensMoment() {
+    fun momentsCalendarNoPhotoDayOpensMoment() {
         // Tag ohne Foto muss tippbar sein (Review: PhotoCalendarView, Fallback-Box)
         var opened: app.ourdays.data.Moment? = null
         val single = settings.copy(
             moments = listOf(
-                app.ourdays.data.Moment("3", "Erster Urlaub", LocalDate.of(2025, 7, 5), "Eine Woche an der Ostsee"),
+                app.ourdays.data.Moment("3", "Erster Urlaub", LocalDate.of(2025, 8, 5), "Eine Woche an der Ostsee"),
             ),
         )
-        shot("moments_photos_tap", lang = "bn", before = {
-            compose.onNodeWithText("ছবি").performClick()
+        shot("moments_calendar_tap", lang = "bn", before = {
+            compose.onNodeWithText("ক্যালেন্ডার").performClick()
             compose.onNodeWithText("5", substring = false).performClick()
         }) { MomentsScreen(single, today, {}, { opened = it }) }
         assertEquals("Erster Urlaub", opened?.title)
     }
 
     @Test
-    fun momentsPhotosPhotoDayShowsNumber() {
+    fun momentsCalendarPhotoDayShowsNumber() {
         // Tag mit Foto zeigt die Tagesnummer als Chip + Wochentag-Kopfzeile (Review)
         val withPhoto = settings.copy(
             moments = listOf(
                 app.ourdays.data.Moment(
-                    "3", "Erster Urlaub", LocalDate.of(2025, 7, 5), "Eine Woche an der Ostsee",
+                    "3", "Erster Urlaub", LocalDate.of(2025, 8, 5), "Eine Woche an der Ostsee",
                     photoPaths = listOf("/tmp/does-not-exist.jpg"),
                 ),
             ),
         )
-        shot("moments_photos_day_number", lang = "bn", before = {
-            compose.onNodeWithText("ছবি").performClick()
+        shot("moments_calendar_day_number", lang = "bn", before = {
+            compose.onNodeWithText("ক্যালেন্ডার").performClick()
             compose.onNodeWithText("5", substring = false).assertIsDisplayed()
             val firstDay = java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek
             compose.onNodeWithText(
-                firstDay.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
+                firstDay.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
                 substring = false,
             ).assertExists()
         }) { MomentsScreen(withPhoto, today, {}, {}) }

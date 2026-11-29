@@ -106,12 +106,13 @@ class MainActivity : ComponentActivity() {
                 val pairings by vm.pairings.collectAsStateWithLifecycle()
                 val autoBackup by vm.autoBackup.collectAsStateWithLifecycle()
                 val scope = rememberCoroutineScope()
-                var showSettings by rememberSaveable { mutableStateOf(false) }
                 var showCloudRestore by rememberSaveable { mutableStateOf(false) }
                 var showPartnerSync by rememberSaveable { mutableStateOf(false) }
                 var showGuide by rememberSaveable { mutableStateOf(false) }
                 var editingPhoto by rememberSaveable { mutableStateOf(false) }
                 var showLicenses by rememberSaveable { mutableStateOf(false) }
+                // Lizenzen/Anleitung aus den Einstellungen geöffnet: danach zurück dorthin
+                var returnToSettings by rememberSaveable { mutableStateOf(false) }
                 // Moment-Editor: null = zu, "" = neuer Moment, sonst ID; dazu optional ein vorgeschlagener Titel
                 var editingMoment by rememberSaveable { mutableStateOf<String?>(null) }
                 var momentSuggestion by rememberSaveable { mutableStateOf<String?>(null) }
@@ -158,8 +159,8 @@ class MainActivity : ComponentActivity() {
                     val target = jump ?: return@LaunchedEffect
                     if (settings?.onboardingDone != true) return@LaunchedEffect
                     vm.jump.value = null
-                    showSettings = false
                     showLicenses = false
+                    returnToSettings = false
                     editingPhoto = false
                     if (target == "moment") {
                         momentSuggestion = null
@@ -256,15 +257,26 @@ class MainActivity : ComponentActivity() {
                 // ob es wirklich eine Sicherung ist, prüft die App beim Laden selbst
                 fun loadBackup() = backupLoader.launch(arrayOf("*/*"))
 
-                BackHandler(enabled = showSettings || showCloudRestore || showPartnerSync || showGuide || editingPhoto || editingMoment != null || showLicenses) {
+                // Lizenzen/Anleitung schließen: aus den Einstellungen geöffnet, geht es
+                // zurück zu den Einstellungen — der Blättern-Zustand geht beim Wechsel
+                // verloren und würde sonst auf der letzten Inhaltsseite landen.
+                fun closeLicenses() {
+                    showLicenses = false
+                    if (returnToSettings) { homeJump = "settings"; returnToSettings = false }
+                }
+                fun closeGuide() {
+                    showGuide = false
+                    if (returnToSettings) { homeJump = "settings"; returnToSettings = false }
+                }
+
+                BackHandler(enabled = showCloudRestore || showPartnerSync || showGuide || editingPhoto || editingMoment != null || showLicenses) {
                     when {
-                        showGuide -> showGuide = false
-                        showLicenses -> showLicenses = false
+                        showGuide -> closeGuide()
+                        showLicenses -> closeLicenses()
                         showCloudRestore -> showCloudRestore = false
                         showPartnerSync -> showPartnerSync = false
                         editingMoment != null -> editingMoment = null
                         editingPhoto -> editingPhoto = false
-                        else -> showSettings = false
                     }
                 }
 
@@ -278,8 +290,7 @@ class MainActivity : ComponentActivity() {
                     showCloudRestore -> "cloud-restore"
                     showPartnerSync -> "partner-sync"
                     !s.onboardingDone -> "onboarding"
-                    showSettings && showLicenses -> "licenses"
-                    showSettings -> "settings"
+                    showLicenses -> "licenses"
                     else -> "home"
                 }
                 Box(
@@ -293,10 +304,10 @@ class MainActivity : ComponentActivity() {
                         AnimatedContent(
                             targetState = screen,
                             transitionSpec = {
-                                // Tiefer hinein (Einstellungen, Lizenzen) gleitet von rechts herein, zurück wieder hinaus
-                                if (targetState == "licenses" || (targetState == "settings" && initialState != "licenses")) {
+                                // Tiefer hinein (Lizenzen) gleitet von rechts herein, zurück wieder hinaus
+                                if (targetState == "licenses") {
                                     (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
-                                } else if (initialState == "settings" || initialState == "licenses") {
+                                } else if (initialState == "licenses") {
                                     fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
                                 } else {
                                     fadeIn() togetherWith fadeOut()
@@ -314,7 +325,7 @@ class MainActivity : ComponentActivity() {
                             }
                             if (s == null) return@AnimatedContent
                             when (target) {
-                                "licenses" -> LicensesScreen(onBack = { showLicenses = false })
+                                "licenses" -> LicensesScreen(onBack = ::closeLicenses)
                                 "moment" -> MomentEditorScreen(
                                     existing = s.moments.firstOrNull { it.id == editingMoment },
                                     suggestedTitle = momentSuggestion,
@@ -346,7 +357,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { showCloudRestore = false },
                                     onRestored = { showCloudRestore = false },
                                 )
-                                "guide" -> GuideScreen(onBack = { showGuide = false })
+                                "guide" -> GuideScreen(onBack = ::closeGuide)
                                 "partner-sync" -> PartnerSyncPage(
                                     settings = s,
                                     pairings = pairings,
@@ -376,7 +387,6 @@ class MainActivity : ComponentActivity() {
                                     onStartTime = vm::setStartTime,
                                     onFinish = {
                                         vm.setOnboardingDone(true)
-                                        showSettings = false
                                     },
                                     step = onboardingStep,
                                     onStep = { onboardingStep = it },
@@ -384,83 +394,9 @@ class MainActivity : ComponentActivity() {
                                     onRestoreFromDrive = { showCloudRestore = true },
                                     onSyncWithPartner = { showPartnerSync = true },
                                 )
-                                "settings" -> SettingsScreen(
-                                    settings = s,
-                                    notificationsAllowed = allowed,
-                                    onBack = { showSettings = false },
-                                    onPickPhoto = ::pickPhoto,
-                                    onPickPhotoFor = ::pickPhoto,
-                                    onRemovePhoto = vm::removePhoto,
-                                    onPreset = vm::setPreset,
-                                    onResetPhoto = vm::resetPhoto,
-                                    onNotifications = ::setNotifications,
-                                    onNotifyTime = vm::setNotifyTime,
-                                    onRemindBefore = vm::setRemindBefore,
-                                onFont = vm::setFont,
-                                    onTheme = vm::setTheme,
-                                    onTestNotification = {
-                                        if (allowed) vm.sendTestNotification() else askPermission()
-                                    },
-                                    onAddWidget = ::pinWidget,
-                                    onAdjustPhoto = { editingPhoto = true },
-                                    onRestartOnboarding = {
-                                        onboardingStep = 0
-                                        vm.setOnboardingDone(false)
-                                    },
-                                    onResetAll = {
-                                        setAppLock(false)
-                                        onboardingStep = 0
-                                        showSettings = false
-                                        vm.resetAll()
-                                    },
-                                    onUpdateCheck = vm::setUpdateCheck,
-                                    onShowMoments = vm::setShowMoments,
-                                    onShowLive = vm::setShowLive,
-                                    onShowFacts = vm::setShowFacts,
-                                    onCelebrate = vm::setCelebrate,
-                                    onCheckUpdates = vm::checkUpdatesNow,
-                                    onOpenUpdate = vm::installUpdate,
-                                    updateProgress = updateProgress,
-                                    onOpenLicenses = { showLicenses = true },
-                                    onAddSlidesFor = ::pickSlides,
-                                    onRemoveSlideFor = { relationshipId, path -> vm.removeSlide(path, relationshipId) },
-                                    onExportBackup = ::saveBackup,
-                                    onImportBackup = ::loadBackup,
-                                    autoBackup = autoBackup,
-                                    onShowChangelog = vm::setShowChangelog,
-                                    onOpenChangelog = {
-                                        val lines = Changelog.linesSince(this@MainActivity, BuildConfig.VERSION_CODE - 1, BuildConfig.VERSION_CODE)
-                                        if (lines.isNotEmpty()) {
-                                            changelogAuto = false
-                                            changelog = lines
-                                        }
-                                    },
-                                    onAutoBackup = { on -> if (on) folderPicker.launch(null) else vm.disableAutoBackup() },
-                                    language = remember { AppLanguage.current(this@MainActivity) },
-                                    onLanguage = { AppLanguage.set(this@MainActivity, it) },
-                                    onSavePerson = vm::savePerson,
-                                    onDeletePerson = vm::deletePerson,
-                                    onSaveRelationship = vm::saveRelationship,
-                                    onDeleteRelationship = vm::deleteRelationship,
-                                    onWidgetRelationship = vm::setWidgetRelationship,
-                                    onDiscreet = vm::setDiscreet,
-                                    appLock = lockOn,
-                                    onAppLock = ::setAppLock,
-                                    pairings = pairings,
-                                    sync = SyncActions(
-                                        onCreate = vm::createPairing,
-                                        onScan = { me, _ -> scanPairing(me) },
-                                        onMe = vm::setMe,
-                                        onUnpair = vm::unpair,
-                                        onSend = vm::shareSync,
-                                        onOpen = { syncOpener.launch(arrayOf("*/*")) },
-                                        onGuide = { showGuide = true },
-                                    ),
-                                )
                                 else -> HomeScreen(
                                     s,
                                     today,
-                                    onOpenSettings = { showSettings = true },
                                     onPageChange = vm::setHomePage,
                                     onAddMoment = { title ->
                                         momentSuggestion = title
@@ -484,6 +420,82 @@ class MainActivity : ComponentActivity() {
                                     pairings = pairings,
                                     jumpTo = homeJump,
                                     onJumped = { homeJump = null },
+                                    // Die Einstellungen sind die letzte Seite im Blättern;
+                                    // Zurück dort blättert zur vorherigen Seite (HomeScreen)
+                                    settingsContent = { onBack ->
+                                        SettingsScreen(
+                                            settings = s,
+                                            notificationsAllowed = allowed,
+                                            onBack = onBack,
+                                            onPickPhoto = ::pickPhoto,
+                                            onPickPhotoFor = ::pickPhoto,
+                                            onRemovePhoto = vm::removePhoto,
+                                            onPreset = vm::setPreset,
+                                            onResetPhoto = vm::resetPhoto,
+                                            onNotifications = ::setNotifications,
+                                            onNotifyTime = vm::setNotifyTime,
+                                            onRemindBefore = vm::setRemindBefore,
+                                            onFont = vm::setFont,
+                                            onTheme = vm::setTheme,
+                                            onTestNotification = {
+                                                if (allowed) vm.sendTestNotification() else askPermission()
+                                            },
+                                            onAddWidget = ::pinWidget,
+                                            onAdjustPhoto = { editingPhoto = true },
+                                            onRestartOnboarding = {
+                                                onboardingStep = 0
+                                                vm.setOnboardingDone(false)
+                                            },
+                                            onResetAll = {
+                                                setAppLock(false)
+                                                onboardingStep = 0
+                                                vm.resetAll()
+                                            },
+                                            onUpdateCheck = vm::setUpdateCheck,
+                                            onShowMoments = vm::setShowMoments,
+                                            onShowLive = vm::setShowLive,
+                                            onShowFacts = vm::setShowFacts,
+                                            onCelebrate = vm::setCelebrate,
+                                            onCheckUpdates = vm::checkUpdatesNow,
+                                            onOpenUpdate = vm::installUpdate,
+                                            updateProgress = updateProgress,
+                                            onOpenLicenses = { returnToSettings = true; showLicenses = true },
+                                            onAddSlidesFor = ::pickSlides,
+                                            onRemoveSlideFor = { relationshipId, path -> vm.removeSlide(path, relationshipId) },
+                                            onExportBackup = ::saveBackup,
+                                            onImportBackup = ::loadBackup,
+                                            autoBackup = autoBackup,
+                                            onShowChangelog = vm::setShowChangelog,
+                                            onOpenChangelog = {
+                                                val lines = Changelog.linesSince(this@MainActivity, BuildConfig.VERSION_CODE - 1, BuildConfig.VERSION_CODE)
+                                                if (lines.isNotEmpty()) {
+                                                    changelogAuto = false
+                                                    changelog = lines
+                                                }
+                                            },
+                                            onAutoBackup = { on -> if (on) folderPicker.launch(null) else vm.disableAutoBackup() },
+                                            language = remember { AppLanguage.current(this@MainActivity) },
+                                            onLanguage = { AppLanguage.set(this@MainActivity, it) },
+                                            onSavePerson = vm::savePerson,
+                                            onDeletePerson = vm::deletePerson,
+                                            onSaveRelationship = vm::saveRelationship,
+                                            onDeleteRelationship = vm::deleteRelationship,
+                                            onWidgetRelationship = vm::setWidgetRelationship,
+                                            onDiscreet = vm::setDiscreet,
+                                            appLock = lockOn,
+                                            onAppLock = ::setAppLock,
+                                            pairings = pairings,
+                                            sync = SyncActions(
+                                                onCreate = vm::createPairing,
+                                                onScan = { me, _ -> scanPairing(me) },
+                                                onMe = vm::setMe,
+                                                onUnpair = vm::unpair,
+                                                onSend = vm::shareSync,
+                                                onOpen = { syncOpener.launch(arrayOf("*/*")) },
+                                                onGuide = { returnToSettings = true; showGuide = true },
+                                            ),
+                                        )
+                                    },
                                 )
                             }
                         }

@@ -1,14 +1,27 @@
 package app.ourdays.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -82,7 +96,10 @@ private val Dark = darkColorScheme(
 
 val LabelCaps = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
 
-/** Farbschemen: „light“ (helles Weiß) ist der Standard, „system“ folgt dem Handy. */
+/** Farbschemen: „light“ (helles Weiß) ist der Standard, „system“ folgt dem Handy.
+ * System, Light und Dark sind frei; Rose, Ocean und Forest sind Premium. Ein
+ * bereits gewähltes Premium-Schema bleibt immer wirksam — die Sperre gilt nur
+ * fürs neu Auswählen. */
 object AppThemes {
     const val SYSTEM = "system"
     const val LIGHT = "light"
@@ -91,16 +108,20 @@ object AppThemes {
     const val OCEAN = "ocean"
     const val FOREST = "forest"
 
-    data class AppTheme(val id: String, @androidx.annotation.StringRes val label: Int)
+    data class AppTheme(val id: String, @androidx.annotation.StringRes val label: Int, val premium: Boolean = false)
 
     val all = listOf(
         AppTheme(SYSTEM, R.string.theme_system),
         AppTheme(LIGHT, R.string.theme_light),
         AppTheme(DARK, R.string.theme_dark),
-        AppTheme(ROSE, R.string.theme_rose),
-        AppTheme(OCEAN, R.string.theme_ocean),
-        AppTheme(FOREST, R.string.theme_forest),
+        AppTheme(ROSE, R.string.theme_rose, premium = true),
+        AppTheme(OCEAN, R.string.theme_ocean, premium = true),
+        AppTheme(FOREST, R.string.theme_forest, premium = true),
     )
+
+    /** Was der Theme-Dialog zeigt: ohne Premium gar keine Premium-Einträge. */
+    fun forPicker(premiumAvailable: Boolean, isPremium: Boolean): List<AppTheme> =
+        if (!premiumAvailable) all.filter { !it.premium } else all
 
     fun find(id: String): AppTheme = all.firstOrNull { it.id == id } ?: all[1]
 
@@ -157,8 +178,12 @@ fun LoveTheme(theme: String = AppThemes.LIGHT, font: String = "", content: @Comp
     }
 }
 
-/** Standardmotive, falls kein eigenes Foto gewählt ist. */
-data class Preset(@androidx.annotation.StringRes val name: Int, val colors: List<Color>) {
+/** Standardmotive, falls kein eigenes Foto gewählt ist. Alle Verläufe sind Premium. */
+data class Preset(
+    @androidx.annotation.StringRes val name: Int,
+    val colors: List<Color>,
+    val premium: Boolean = true,
+) {
     val brush: Brush get() = Brush.linearGradient(colors)
 }
 
@@ -172,22 +197,42 @@ val Presets = listOf(
 )
 
 /**
- * Farbschema-Auswahl: ein Tipp wechselt das Farbschema sofort in der ganzen App,
- * so sieht man direkt, wie es wirkt.
+ * Theme-Auswahl: Farbschema und Hintergrund an einer Stelle. Ein Tipp wechselt
+ * sofort in der ganzen App, so sieht man direkt, wie es wirkt. Premium-Einträge
+ * sind ohne Premium gesperrt (Tippen führt zum Einlösen); in Builds ohne
+ * Premium (GitHub/F-Droid) erscheinen sie gar nicht erst.
  */
 @Composable
-fun ThemeDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+fun ThemeDialog(
+    selected: String,
+    presetIndex: Int,
+    isPremium: Boolean,
+    premiumAvailable: Boolean,
+    onSelectTheme: (String) -> Unit,
+    onSelectPreset: (Int) -> Unit,
+    onLocked: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val current = AppThemes.find(selected).id
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.theme_title)) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                AppThemes.all.forEach { theme ->
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.theme_section_colour),
+                    style = LabelCaps,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                AppThemes.forPicker(premiumAvailable, isPremium).forEach { theme ->
+                    val locked = theme.premium && !isPremium
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = theme.id == current, role = Role.RadioButton) { onSelect(theme.id) }
+                            .selectable(selected = theme.id == current, role = Role.RadioButton) {
+                                if (locked) onLocked() else onSelectTheme(theme.id)
+                            }
                             .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -195,12 +240,92 @@ fun ThemeDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> U
                         Text(
                             stringResource(theme.label),
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 12.dp),
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .weight(1f),
                         )
+                        if (locked) LockedBadge()
+                    }
+                }
+                if (premiumAvailable) {
+                    Text(
+                        stringResource(R.string.theme_section_background),
+                        style = LabelCaps,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                    )
+                    // Zweispaltiges Raster ohne Lazy-Liste: Dialoge vertragen keine Lazy-Listen
+                    Presets.chunked(2).forEach { row ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                        ) {
+                            row.forEach { preset ->
+                                val i = Presets.indexOf(preset)
+                                val locked = preset.premium && !isPremium
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.8f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .then(
+                                            if (i == presetIndex) Modifier.border(
+                                                BorderStroke(3.dp, MaterialTheme.colorScheme.primary),
+                                                RoundedCornerShape(16.dp),
+                                            ) else Modifier,
+                                        )
+                                        .clickable { if (locked) onLocked() else onSelectPreset(i) },
+                                ) {
+                                    PresetBackground(preset, Modifier.fillMaxSize())
+                                    Text(
+                                        stringResource(preset.name),
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(10.dp),
+                                    )
+                                    if (locked) {
+                                        Icon(
+                                            Icons.Rounded.Lock,
+                                            contentDescription = stringResource(R.string.premium_badge),
+                                            tint = Color.White,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp)
+                                                .size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            // Ungerade Anzahl: letzte Zeile auffüllen, damit die Karten gleich breit bleiben
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
     )
+}
+
+/** Kleines „Premium“-Schild für gesperrte Einträge in den Auswahl-Dialogen */
+@Composable
+internal fun LockedBadge() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Rounded.Lock,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            stringResource(R.string.premium_badge),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
 }

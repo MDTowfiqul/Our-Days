@@ -1,6 +1,7 @@
 package app.ourdays.ui
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Restore
@@ -63,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.MAX_PEOPLE
+import app.ourdays.data.Premium
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.IconButton
@@ -118,6 +121,10 @@ fun OnboardingScreen(
     var time by remember { mutableStateOf(false) }
     var startTime by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // Kostenlose Grenze auch schon beim ersten Einrichten: höchstens 3 Namen
+    val premiumFlow = remember(context) { Premium.isPremiumFlow(context) }
+    val isPremium by premiumFlow.collectAsState(initial = false)
+    var premiumLimit by remember { mutableStateOf(false) }
     val date = rememberDatePickerState(
         initialSelectedDateMillis = settings.startDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
     )
@@ -194,7 +201,13 @@ fun OnboardingScreen(
                         }
                         if (names.size < MAX_PEOPLE) {
                             TextButton(
-                                onClick = { names = ArrayList(names).apply { add("") } },
+                                onClick = {
+                                    if (Premium.canAddPerson(names.size, isPremium)) {
+                                        names = ArrayList(names).apply { add("") }
+                                    } else {
+                                        premiumLimit = true
+                                    }
+                                },
                                 modifier = Modifier.padding(top = 8.dp),
                             ) {
                                 Icon(Icons.Rounded.PersonAdd, null)
@@ -411,6 +424,21 @@ fun OnboardingScreen(
             onStartTime(it)
             startTime = false
         }
+    }
+
+    // Kostenlose Grenze beim Hinzufügen erreicht: dieselbe Meldung wie in den Einstellungen.
+    // Einlösen gibt es erst in den Einstellungen (Premium-Seite) nach dem Einrichten.
+    if (premiumLimit) {
+        AlertDialog(
+            onDismissRequest = { premiumLimit = false },
+            icon = { Icon(Icons.Rounded.CardGiftcard, null) },
+            title = { Text(stringResource(R.string.premium_title)) },
+            text = { Text(stringResource(R.string.premium_limit_people)) },
+            confirmButton = {
+                TextButton(onClick = { premiumLimit = false }) { Text(stringResource(R.string.premium_redeem_button)) }
+            },
+            dismissButton = { TextButton(onClick = { premiumLimit = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 

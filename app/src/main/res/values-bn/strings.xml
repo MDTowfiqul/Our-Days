@@ -583,8 +583,6 @@
     <string name="widget_countdown_name">কাউন্টডাউন</string>
     <string name="moments_view_list">তালিকা</string>
     <string name="moments_view_calendar">ক্যালেন্ডার</string>
-    <string name="moments_view_photos">ছবি</string>
-    <string name="moments_view_cards">কার্ড</string>
     <string name="moments_day_n">দিন %1$s</string>
     <string name="moments_oldest_first">পুরনোটা আগে</string>
     <string name="moments_newest_first">নতুনটা আগে</string>

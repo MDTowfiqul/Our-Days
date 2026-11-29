@@ -132,5 +132,53 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/countdown_widget" />
         </receiver>
+
+        <receiver
+            android:name="app.ourdays.widget.LiveWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_live_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/live_widget" />
+        </receiver>
+
+        <receiver
+            android:name="app.ourdays.widget.MomentsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_moments_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/moments_widget" />
+        </receiver>
+
+        <receiver
+            android:name="app.ourdays.widget.SpecialMomentsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_special_moments_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/special_moments_widget" />
+        </receiver>
+
+        <receiver
+            android:name="app.ourdays.widget.SpecialDayCountdownWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_special_day_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/special_day_countdown_widget" />
+        </receiver>
     </application>
 </manifest>

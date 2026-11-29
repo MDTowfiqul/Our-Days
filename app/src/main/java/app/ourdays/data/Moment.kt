@@ -143,6 +143,25 @@ object MomentFilter {
     fun years(moments: List<Moment>): List<Int> = moments.map { it.date.year }.distinct().sortedDescending()
 }
 
+/** Ein Foto in der Galerie: Pfad plus der Moment, zu dem es gehört */
+data class GalleryPhoto(val moment: Moment, val path: String)
+
+object MomentGallery {
+    /**
+     * Alle Fotos aller Momente, nach Datum des Moments sortiert
+     * (neueste zuerst, wenn [newestFirst]); Momente ohne Foto entfallen.
+     * Die Fotos eines Moments bleiben in ihrer Reihenfolge beieinander.
+     */
+    fun photos(moments: List<Moment>, newestFirst: Boolean = false): List<GalleryPhoto> {
+        val all = moments.flatMap { m -> m.photoPaths.map { GalleryPhoto(m, it) } }
+        return if (newestFirst) {
+            all.sortedByDescending { it.moment.date }
+        } else {
+            all.sortedBy { it.moment.date }
+        }
+    }
+}
+
 /** Rückblick auf ein Beziehungsjahr: Nummer des Jahres, Zeitraum und die Momente darin */
 data class YearReview(val year: Int, val from: LocalDate, val to: LocalDate, val moments: List<Moment>)
 

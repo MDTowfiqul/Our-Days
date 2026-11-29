@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Polish round Nov 29 (Agent B: Moments gallery). strings.xml is owned by Agent A. -->
+    <string name="moments_view_gallery">Gallery</string>
+    <string name="moments_gallery_empty">No photos yet</string>
+</resources>

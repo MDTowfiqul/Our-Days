@@ -9,7 +9,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.ourdays.data.LoveRepository
+import app.ourdays.data.Premium
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -103,6 +105,12 @@ class CloudBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val config = CloudBackupStore.load(applicationContext)
         if (config.provider == CloudProvider.NONE || config.password.isBlank()) {
+            return Result.success()
+        }
+        // Cloud-Sicherung ist Premium: ohne eingelösten Code läuft hier nichts mehr
+        // (z. B. bei einer alten Konfiguration aus der Zeit, als sie noch frei war).
+        // In Builds ohne Premium (GitHub/F-Droid) gilt die Sperre nicht.
+        if (Premium.isPremiumAvailable() && !Premium.isPremiumFlow(applicationContext).first()) {
             return Result.success()
         }
         return try {

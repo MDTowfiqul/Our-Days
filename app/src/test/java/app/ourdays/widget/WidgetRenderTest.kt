@@ -80,6 +80,30 @@ class WidgetRenderTest {
         render(CountdownWidget(), "countdown_2x2", DpSize(160.dp, 150.dp))
     }
 
+    @Test
+    fun live() = render(LiveWidget(), "live_2x2", DpSize(160.dp, 150.dp))
+
+    @Test
+    fun moments(): Unit = runBlocking {
+        val repo = LoveRepository(context)
+        repo.saveMoment(app.ourdays.data.Moment("first", "Erstes Date", LocalDate.now().minusDays(30)), emptyList(), emptyList())
+        repo.saveMoment(app.ourdays.data.Moment("trip", "Urlaub am Meer", LocalDate.now().minusDays(5)), emptyList(), emptyList())
+        render(MomentsWidget(), "moments_3x3", DpSize(250.dp, 220.dp))
+    }
+
+    @Test
+    fun specialMoments(): Unit = runBlocking {
+        LoveRepository(context).saveMoment(
+            app.ourdays.data.Moment("first", "Erstes Date", LocalDate.now().minusDays(30), photoPaths = listOf("moments/missing.jpg")),
+            emptyList(),
+            emptyList(),
+        )
+        render(SpecialMomentsWidget(), "special_moments_3x2", DpSize(250.dp, 150.dp))
+    }
+
+    @Test
+    fun specialDay() = render(SpecialDayCountdownWidget(), "special_day_3x2", DpSize(250.dp, 150.dp))
+
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     private fun render(widget: GlanceAppWidget, name: String, size: DpSize): Unit = runBlocking {
         setUp()

@@ -34,14 +34,17 @@ android {
         create("play") {
             dimension = "distribution"
             buildConfigField("boolean", "UPDATE_CHECK", "false")
+            buildConfigField("boolean", "HAS_PREMIUM", "true")
         }
         create("github") {
             dimension = "distribution"
             buildConfigField("boolean", "UPDATE_CHECK", "true")
+            buildConfigField("boolean", "HAS_PREMIUM", "false")
         }
         create("fdroid") {
             dimension = "distribution"
             buildConfigField("boolean", "UPDATE_CHECK", "false")
+            buildConfigField("boolean", "HAS_PREMIUM", "false")
         }
     }
 

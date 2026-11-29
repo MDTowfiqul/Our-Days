@@ -73,6 +73,10 @@ class LoveWidget : GlanceAppWidget() {
             update(context, LoveWidgetReceiver::class.java, LoveWidget())
             update(context, PhotoWidgetReceiver::class.java, CardWidget())
             update(context, CountdownWidgetReceiver::class.java, CountdownWidget())
+            update(context, LiveWidgetReceiver::class.java, LiveWidget())
+            update(context, MomentsWidgetReceiver::class.java, MomentsWidget())
+            update(context, SpecialMomentsWidgetReceiver::class.java, SpecialMomentsWidget())
+            update(context, SpecialDayCountdownWidgetReceiver::class.java, SpecialDayCountdownWidget())
         }
 
         private suspend fun update(context: Context, receiver: Class<*>, widget: GlanceAppWidget) {
@@ -275,11 +279,11 @@ internal const val SOFT = 0xD9FFE3E7.toInt()
 
 /** Ein als Bild gezeichneter Text, für Bildschirmleser mit dem Text als Beschreibung */
 @androidx.compose.runtime.Composable
-internal fun TextImage(line: WidgetText.Line, description: String) {
+internal fun TextImage(line: WidgetText.Line, description: String, modifier: GlanceModifier = GlanceModifier) {
     Image(
         ImageProvider(line.bitmap),
         contentDescription = description,
-        modifier = GlanceModifier.width(line.widthDp.dp).height(line.heightDp.dp),
+        modifier = modifier.width(line.widthDp.dp).height(line.heightDp.dp),
     )
 }
 

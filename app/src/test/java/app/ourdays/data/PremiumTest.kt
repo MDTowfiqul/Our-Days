@@ -1,0 +1,80 @@
+package app.ourdays.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PremiumTest {
+    @Test
+    fun freeLimitsAreThreePeopleAndTwoRelationships() {
+        assertEquals(3, Premium.FREE_MAX_PEOPLE)
+        assertEquals(2, Premium.FREE_MAX_RELATIONSHIPS)
+    }
+
+    @Test
+    fun canAddPerson() {
+        assertTrue(Premium.canAddPerson(0, false))
+        assertTrue(Premium.canAddPerson(2, false))
+        assertFalse(Premium.canAddPerson(3, false))
+        assertFalse(Premium.canAddPerson(6, false))
+        assertTrue(Premium.canAddPerson(6, true))
+        assertTrue(Premium.canAddPerson(8, true))
+    }
+
+    @Test
+    fun canAddRelationship() {
+        assertTrue(Premium.canAddRelationship(0, false))
+        assertTrue(Premium.canAddRelationship(1, false))
+        assertFalse(Premium.canAddRelationship(2, false))
+        assertFalse(Premium.canAddRelationship(3, false))
+        assertTrue(Premium.canAddRelationship(3, true))
+        assertTrue(Premium.canAddRelationship(12, true))
+    }
+
+    @Test
+    fun normalizeCode() {
+        assertEquals("FAMILY2026", RedeemCode.normalize(" family-2026 "))
+        assertEquals("ABC123", RedeemCode.normalize("abc123"))
+        assertEquals("", RedeemCode.normalize(" - "))
+    }
+
+    @Test
+    fun parseCode() {
+        val parsed = RedeemCode.parse("""{"maxUses":5,"usedCount":2,"expiresAtMillis":1790000000000,"note":"family"}""")
+        assertEquals(5, parsed?.maxUses)
+        assertEquals(2, parsed?.usedCount)
+        assertEquals(1790000000000L, parsed?.expiresAtMillis)
+        assertEquals("family", parsed?.note)
+
+        val noExpiry = RedeemCode.parse("""{"maxUses":1,"usedCount":0}""")
+        assertEquals(1, noExpiry?.maxUses)
+        assertEquals(0, noExpiry?.usedCount)
+        assertNull(noExpiry?.expiresAtMillis)
+        assertNull(noExpiry?.note)
+    }
+
+    @Test
+    fun parseMissingOrBrokenCodeIsNull() {
+        assertNull(RedeemCode.parse(null))
+        assertNull(RedeemCode.parse("null"))
+        assertNull(RedeemCode.parse(""))
+        assertNull(RedeemCode.parse("{kein json"))
+        assertNull(RedeemCode.parse("""{"maxUses":0,"usedCount":0}"""))
+        assertNull(RedeemCode.parse("""{"maxUses":5,"usedCount":-1}"""))
+        assertNull(RedeemCode.parse("""{"usedCount":0}"""))
+    }
+
+    @Test
+    fun isUsable() {
+        val now = 1_700_000_000_000L
+        assertTrue(RedeemCode(5, 0).isUsable(now))
+        assertTrue(RedeemCode(5, 4).isUsable(now))
+        assertFalse(RedeemCode(5, 5).isUsable(now))
+        assertFalse(RedeemCode(1, 1).isUsable(now))
+        assertTrue(RedeemCode(5, 0, expiresAtMillis = now + 1_000).isUsable(now))
+        assertFalse(RedeemCode(5, 0, expiresAtMillis = now).isUsable(now))
+        assertFalse(RedeemCode(5, 0, expiresAtMillis = now - 1_000).isUsable(now))
+    }
+}

@@ -19,4 +19,27 @@
     <!-- Item 7: Miss You plans go out as the finished plan, with no game box -->
     <string name="fun_r3_miss_you_direct_note">Sent as it is — no game box, just the finished plan.</string>
     <string name="fun_r3_miss_you_send_plan">Send the plan</string>
+
+    <!-- Round 4: the sender only customises the surprise box — the partner
+         picks date, time and food (or place and date) on the plan page. -->
+    <string name="fun_box_message">Your message</string>
+    <string name="fun_box_message_hint">Write a sweet message for the box</string>
+    <string name="fun_box_hints">Unlock hints (optional)</string>
+    <string name="fun_box_hint">Hint %1$d</string>
+    <string name="fun_box_hints_count">%1$d unlock hints</string>
+    <string name="fun_box_for">A surprise box for %1$s</string>
+
+    <!-- Round 4: send a surprise or a plan box through the person's own
+         messaging links (WhatsApp / Messenger / Telegram). -->
+    <string name="fun_send_via">Send via</string>
+    <string name="fun_send_whatsapp">WhatsApp</string>
+    <string name="fun_send_messenger">Messenger</string>
+    <string name="fun_send_telegram">Telegram</string>
+    <string name="fun_send_share">Share…</string>
+    <string name="fun_send_no_links">No messaging link saved for %1$s — add one in their profile.</string>
+    <string name="fun_surprise_sent">Surprise sent!</string>
+
+    <!-- Contacts page (TDLib removal): pick a person, then pick the app. -->
+    <string name="fun_contacts_title">Contacts</string>
+    <string name="fun_contacts_message_title">Message %1$s</string>
 </resources>

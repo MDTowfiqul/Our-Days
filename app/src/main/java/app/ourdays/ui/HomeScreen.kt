@@ -42,6 +42,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -110,6 +111,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     settings: LoveSettings,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -621,7 +622,8 @@ private fun SurpriseRelationshipPicker(
                 settings.namesOf(r),
                 r.label,
                 iconTint = funType.accent,
-            ) { onPick(r.id) }
+                onClick = { onPick(r.id) },
+            )
         }
         Spacer(Modifier.height(72.dp))
     }
@@ -662,7 +664,8 @@ private fun MissYouPersonPicker(
                 person.name,
                 person.pronouns,
                 iconTint = funType.accent,
-            ) { onPick(person.id) }
+                onClick = { onPick(person.id) },
+            )
         }
         Spacer(Modifier.height(72.dp))
     }

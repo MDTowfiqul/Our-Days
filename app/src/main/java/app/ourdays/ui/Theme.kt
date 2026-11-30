@@ -324,6 +324,7 @@ fun ThemeDialog(
                                 val i = Presets.indexOf(preset)
                                 val locked = preset.premium && !isPremium
                                 val selectedCircle = i == presetIndex
+                                val presetName = stringResource(preset.name)
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
@@ -339,7 +340,7 @@ fun ThemeDialog(
                                         .selectable(selected = selectedCircle, role = Role.RadioButton) {
                                             if (locked) onLocked() else onSelectPreset(i)
                                         }
-                                        .semantics { contentDescription = stringResource(preset.name) },
+                                        .semantics { contentDescription = presetName },
                                 ) {
                                     if (selectedCircle) {
                                         Box(

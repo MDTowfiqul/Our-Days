@@ -1,13 +1,24 @@
 package app.ourdays.ui
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import android.widget.Toast
 import ourdays.app.R
 import app.ourdays.data.AutoBackup
+import app.ourdays.data.LoveMath
 import app.ourdays.data.LoveRepository
+import app.ourdays.data.Texts
+import app.ourdays.data.formatNumber
+import app.ourdays.data.liveSpan
+import app.ourdays.widget.MomentsWidget
+import app.ourdays.widget.SpecialDayCountdownWidget
+import app.ourdays.widget.SpecialMomentsWidget
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import app.ourdays.update.UpdateChecker
 import app.ourdays.update.UpdateInstaller
 import app.ourdays.data.LoveSettings
@@ -89,6 +100,7 @@ class LoveViewModel(app: Application) : AndroidViewModel(app) {
     fun setPhoto(uri: Uri, relationshipId: String? = null) = viewModelScope.launch { repo.setPhoto(uri, relationshipId) }
     fun removePhoto(relationshipId: String) = viewModelScope.launch { repo.removePhoto(relationshipId) }
     fun setPreset(index: Int) = viewModelScope.launch { repo.setPreset(index) }
+    fun setBackgroundPreset(index: Int) = viewModelScope.launch { repo.setBackgroundPreset(index) }
     fun resetPhoto() = viewModelScope.launch { repo.resetPhoto() }
     fun setPhotoFrame(x: Float, y: Float, zoom: Float) = viewModelScope.launch { repo.setPhotoFrame(x, y, zoom) }
     fun setOnboardingDone(done: Boolean) = viewModelScope.launch { repo.setOnboardingDone(done) }
@@ -99,6 +111,7 @@ class LoveViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMoment(id: String) = viewModelScope.launch { repo.deleteMoment(id) }
     fun setShowMoments(show: Boolean) = viewModelScope.launch { repo.setShowMoments(show) }
     fun setShowLive(show: Boolean) = viewModelScope.launch { repo.setShowLive(show) }
+    fun setShowFun(show: Boolean) = viewModelScope.launch { repo.setShowFun(show) }
     fun setShowFacts(show: Boolean) = viewModelScope.launch { repo.setShowFacts(show) }
     fun setCelebrate(on: Boolean) = viewModelScope.launch { repo.setCelebrate(on) }
     fun addSlides(uris: List<Uri>, relationshipId: String? = null) = viewModelScope.launch { repo.addSlides(uris, relationshipId) }
@@ -316,5 +329,115 @@ class LoveViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sendTestNotification() {
         settings.value?.let { Notifier.showTest(getApplication(), it) }
+    }
+}
+
+/**
+ * Widget picker (Home screen settings): every widget the user can add, in picker order.
+ * [key] names the widget for the pin flow — MainActivity maps it to the matching
+ * receiver (PhotoWidgetReceiver for "love_card", LiveWidgetReceiver for "live", …).
+ * The list lives here so the picker order is defined in exactly one place.
+ */
+data class WidgetPickerItem(
+    val key: String,
+    @StringRes val name: Int,
+    @StringRes val description: Int,
+)
+
+/** All widgets in the picker: the Love card first, then the four Glance widgets. */
+val widgetPickerItems = listOf(
+    WidgetPickerItem("love_card", R.string.widget_photo_name, R.string.widget_photo_description),
+    WidgetPickerItem("live", R.string.widget_live_name, R.string.widget_live_description),
+    WidgetPickerItem("moments", R.string.widget_moments_name, R.string.widget_moments_description),
+    WidgetPickerItem("special_moments", R.string.widget_special_moments_name, R.string.widget_special_moments_description),
+    WidgetPickerItem("special_day", R.string.widget_special_day_name, R.string.widget_special_day_description),
+)
+
+/**
+ * Live preview content for one picker entry — real numbers from [settings], never the
+ * static sample numbers of the launcher preview layouts (those still show "153").
+ * [big] is the large number on the card (days together / days to go), [lines] the
+ * smaller lines underneath it.
+ */
+data class WidgetPreview(val big: String?, val lines: List<String>)
+
+fun widgetPreview(context: Context, settings: LoveSettings, key: String, today: LocalDate): WidgetPreview {
+    val days = LoveMath.together(settings.startDate, today).totalDays
+    val future = settings.startDate.isAfter(today)
+    val next = LoveMath.upcoming(settings.startDate, today, 1).firstOrNull()
+    val label = if (future) {
+        context.getString(R.string.widget_days_until)
+    } else {
+        context.resources.getQuantityString(R.plurals.unit_days_together, days.toInt())
+    }
+    val nextLine = if (next != null && !future) {
+        context.getString(R.string.widget_next, Texts.milestoneTitle(context, next))
+    } else {
+        null
+    }
+    return when (key) {
+        "live" -> {
+            val span = liveSpan(settings.startDateTime, LocalDateTime.now())
+            val detail = listOfNotNull(
+                Texts.count(context, R.plurals.years, span.years.toLong()).takeIf { span.years > 0 },
+                Texts.count(context, R.plurals.months, span.months.toLong()).takeIf { span.months > 0 || span.years > 0 },
+                Texts.count(context, R.plurals.days, span.days.toLong()),
+            ).joinToString(" · ")
+            val hours = context.getString(
+                R.string.widget_live_hours,
+                formatNumber(span.totalHours),
+                formatNumber(span.totalMinutes % 60),
+            )
+            WidgetPreview(formatNumber(days), listOfNotNull(label, detail, hours))
+        }
+        "moments" -> {
+            val recent = MomentsWidget.recent(settings.visibleMoments)
+            if (recent.isEmpty()) {
+                WidgetPreview(
+                    null,
+                    listOf(
+                        context.getString(R.string.widget_moments_empty),
+                        context.getString(R.string.widget_moments_empty_hint),
+                    ),
+                )
+            } else {
+                WidgetPreview(null, recent.map { "${it.title} · ${Texts.mediumDate(it.date)}" })
+            }
+        }
+        "special_moments" -> {
+            val special = SpecialMomentsWidget.special(settings.visibleMoments)
+            if (special.isEmpty()) {
+                WidgetPreview(
+                    null,
+                    listOf(
+                        context.getString(R.string.widget_special_moments_empty),
+                        context.getString(R.string.widget_special_moments_empty_hint),
+                    ),
+                )
+            } else {
+                WidgetPreview(null, special.map { "${it.title} · ${Texts.mediumDate(it.date)}" })
+            }
+        }
+        "special_day" -> {
+            val special = SpecialDayCountdownWidget.nextSpecialDay(
+                settings.startDate,
+                settings.visibleMoments,
+                settings.people,
+                today,
+            )
+            WidgetPreview(
+                formatNumber(ChronoUnit.DAYS.between(today, special.date)),
+                listOf(Texts.milestoneTitle(context, special), Texts.mediumDate(special.date)),
+            )
+        }
+        // Love card: names, days together and the next special day — like the real widget.
+        else -> WidgetPreview(
+            formatNumber(days),
+            listOfNotNull(
+                app.ourdays.data.Names.join(settings.shownNames()),
+                label,
+                nextLine,
+            ),
+        )
     }
 }

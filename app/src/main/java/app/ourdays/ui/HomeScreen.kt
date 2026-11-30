@@ -26,6 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -132,12 +133,12 @@ fun HomeScreen(
     /** Inhalt der Einstellungsseite (letzte Seite im Blättern); onBack blättert zurück */
     settingsContent: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
-    // Momente lassen sich in den Einstellungen ausblenden, Spaß ist immer da;
+    // Momente und Spaß lassen sich in den Einstellungen ausblenden,
     // die Einstellungen sind die letzte Seite, damit man von den Momenten zu ihnen wischen kann
     val pages = listOfNotNull(
         HomePage.Overview,
         HomePage.Live.takeIf { settings.showLive },
-        HomePage.Fun,
+        HomePage.Fun.takeIf { settings.showFun },
         HomePage.Moments.takeIf { settings.showMoments },
         HomePage.Settings,
     )
@@ -148,6 +149,9 @@ fun HomeScreen(
     val initialPage = settings.homePage.coerceIn(0, pageCount - 1)
         .let { if (it == settingsIndex) 0 else it }
     val pager = rememberPagerState(initialPage = initialPage) { pageCount }
+    // True while any Fun section is open (game, chat, surprise step):
+    // FunTab reports it upward, and the pager + bottom bar obey it.
+    var funInSection by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Letzte Inhaltsseite (ohne Einstellungen), damit Zurück aus den Einstellungen dorthin führt
     var lastContentPage by remember { mutableIntStateOf(initialPage) }
@@ -157,6 +161,21 @@ fun HomeScreen(
             lastContentPage = page
             onPageChange(page)
         }
+    }
+    // Wird eine Seite ausgeblendet, während man auf ihr oder auf den Einstellungen
+    // steht, zeigt der Blättern-Zustand sonst auf eine Seite, die es nicht mehr gibt:
+    // pages[page] stürzte dann mit IndexOutOfBounds ab. Und kommt eine Seite dazu,
+    // steht an der alten Stelle der Einstellungen plötzlich eine Inhaltsseite.
+    // Umgeschaltet wird nur auf der Einstellungsseite — darum bleibt man nach
+    // jedem Umschalten dort (außer beim ersten Aufbau, da rührt man nichts an).
+    var pageCountSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(pageCount) {
+        if (!pageCountSeen) {
+            pageCountSeen = true
+            return@LaunchedEffect
+        }
+        pager.scrollToPage(pageCount - 1)
+        if (lastContentPage >= pageCount - 1) lastContentPage = (pageCount - 2).coerceAtLeast(0)
     }
     BackHandler(enabled = pager.currentPage == settingsIndex) {
         scope.launch { pager.animateScrollToPage(lastContentPage) }
@@ -176,15 +195,27 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-            when (pages[page]) {
+        HorizontalPager(
+            pager,
+            Modifier.fillMaxSize(),
+            userScrollEnabled = !(pages.getOrNull(pager.currentPage) == HomePage.Fun && funInSection),
+        ) { page ->
+            // getOrNull statt direktem Zugriff: Bis der LaunchedEffect oben den
+            // Blättern-Zustand zurücksetzt, kann die Seite schon weg sein.
+            when (pages.getOrNull(page) ?: HomePage.Overview) {
                 HomePage.Overview -> if (settings.showAll) {
                     PolyOverview(settings, today, onSelect)
                 } else {
                     Overview(settings, today, onSelect)
                 }
                 HomePage.Live -> LiveScreen(settings, active = pager.currentPage == page)
-                HomePage.Fun -> FunTab(settings, funActions, pairedIds, pairings)
+                HomePage.Fun -> FunTab(
+                    settings,
+                    funActions,
+                    pairedIds,
+                    pairings,
+                    onInSectionChange = { funInSection = it },
+                )
                 HomePage.Moments -> MomentsScreen(
                     settings,
                     today,
@@ -210,7 +241,9 @@ fun HomeScreen(
         // Alle Elemente sind gleich hoch und haben rundherum denselben Abstand,
         // so laufen die Rundungen von Leiste und Knöpfen parallel.
         // In den Einstellungen ist die Leiste überflüssig und bleibt versteckt.
-        if (pages[pager.currentPage] != HomePage.Settings) {
+        if (pages.getOrNull(pager.currentPage) != HomePage.Settings &&
+            !(pages.getOrNull(pager.currentPage) == HomePage.Fun && funInSection)
+        ) {
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -245,7 +278,7 @@ fun HomeScreen(
         }
         // Auf der Momente-Seite: eigener schwebender Hinzufügen-Knopf rechts unten,
         // losgelöst von der Leiste – damit man nicht erst ganz nach oben scrollen muss
-        if (pages[pager.currentPage] == HomePage.Moments) {
+        if (pages.getOrNull(pager.currentPage) == HomePage.Moments) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)

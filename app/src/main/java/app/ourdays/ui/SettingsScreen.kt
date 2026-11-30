@@ -159,6 +159,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -187,12 +189,20 @@ fun SettingsScreen(
     /** Eigenes Foto einer Beziehung entfernen (danach gilt wieder das gemeinsame Foto) */
     onRemovePhoto: (String) -> Unit = {},
     onPreset: (Int) -> Unit = {},
+    /** Nur Hintergrundmotiv wechseln (Theme-Dialog) — löscht das Foto nicht (s. setBackgroundPreset) */
+    onBackgroundPreset: (Int) -> Unit = onPreset,
     onResetPhoto: () -> Unit = {},
     onNotifications: (Boolean) -> Unit = {},
     onNotifyTime: (Int, Int) -> Unit = { _, _ -> },
     onRemindBefore: (Int) -> Unit = {},
     onTestNotification: () -> Unit = {},
     onAddWidget: () -> Unit = {},
+    /**
+     * Ein bestimmtes Widget aus der Widget-Auswahl anpinnen (Schlüssel aus [widgetPickerItems]).
+     * Solange der Aufrufer nichts Eigenes übergibt, fällt es auf [onAddWidget] zurück
+     * (bisher: nur die Liebeskarte).
+     */
+    onAddWidgetFor: (String) -> Unit = { onAddWidget() },
     /** Kein Knopf mehr in den Einstellungen (Abschnitt Appearance) — der Editor
      *  selbst lebt weiter und wird von der Einrichtung aus erreicht */
     onAdjustPhoto: () -> Unit = {},
@@ -203,6 +213,7 @@ fun SettingsScreen(
     onOpenUpdate: () -> Unit = {},
     onShowMoments: (Boolean) -> Unit = {},
     onShowLive: (Boolean) -> Unit = {},
+    onShowFun: (Boolean) -> Unit = {},
     onShowFacts: (Boolean) -> Unit = {},
     onCelebrate: (Boolean) -> Unit = {},
     /** Download-Fortschritt eines Updates in Prozent (-1 = unbekannt), null = kein Download */
@@ -438,6 +449,15 @@ fun SettingsScreen(
                         )
                         Divider()
                         ListItem(
+                            headlineContent = { Text(stringResource(R.string.fun_show)) },
+                            supportingContent = { Text(stringResource(R.string.fun_show_summary)) },
+                            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            trailingContent = { Switch(checked = settings.showFun, onCheckedChange = onShowFun) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { onShowFun(!settings.showFun) },
+                        )
+                        Divider()
+                        ListItem(
                             headlineContent = { Text(stringResource(R.string.facts_show)) },
                             supportingContent = { Text(stringResource(R.string.facts_show_summary)) },
                             leadingContent = { Icon(Icons.Rounded.Calculate, null) },
@@ -455,7 +475,7 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { onCelebrate(!settings.celebrate) },
                         )
                         Divider()
-                        Row(Icons.Rounded.Widgets, stringResource(R.string.add_widget), null, onClick = onAddWidget)
+                        Row(Icons.Rounded.Widgets, stringResource(R.string.add_widget), null, onClick = { dialog = "widgets" })
                     }
                     SettingsPage.Sync -> SyncPage(settings, pairings, sync)
                     SettingsPage.Cloud -> CloudBackupScreen()
@@ -571,15 +591,20 @@ fun SettingsScreen(
                             }
                         }
                         Section(if (BuildConfig.UPDATE_CHECK) stringResource(R.string.settings_about) else null) {
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.changelog_setting)) },
-                                supportingContent = { Text(stringResource(R.string.changelog_setting_summary)) },
-                                leadingContent = { Icon(Icons.Rounded.NewReleases, null) },
-                                trailingContent = { Switch(checked = settings.showChangelog, onCheckedChange = onShowChangelog) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable { onShowChangelog(!settings.showChangelog) },
-                            )
-                            Divider()
+                            // "What's new after updates" only where the app has its own
+                            // update flow (github / fdroid). On Play the Version row
+                            // below already shows what's new, so the toggle is hidden.
+                            if (BuildConfig.SHOW_CHANGELOG_TOGGLE) {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.changelog_setting)) },
+                                    supportingContent = { Text(stringResource(R.string.changelog_setting_summary)) },
+                                    leadingContent = { Icon(Icons.Rounded.NewReleases, null) },
+                                    trailingContent = { Switch(checked = settings.showChangelog, onCheckedChange = onShowChangelog) },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    modifier = Modifier.clickable { onShowChangelog(!settings.showChangelog) },
+                                )
+                                Divider()
+                            }
                             Row(Icons.Rounded.Public, stringResource(R.string.website), null) { uri.openUri(Web.page("index", context)) }
                             Divider()
                             Row(Icons.Rounded.Shield, stringResource(R.string.privacy), null) { dialog = "privacy" }
@@ -679,6 +704,11 @@ fun SettingsScreen(
                 dialog = null
             }
         }
+        current == "widgets" -> WidgetPickerDialog(
+            settings = settings,
+            onDismiss = { dialog = null },
+            onAddWidgetFor = onAddWidgetFor,
+        )
     }
     when (current) {
         "remind" -> AlertDialog(
@@ -752,7 +782,7 @@ fun SettingsScreen(
             isPremium = isPremium,
             premiumAvailable = premiumAvailable,
             onSelectTheme = onTheme,
-            onSelectPreset = onPreset,
+            onSelectPreset = onBackgroundPreset,
             onLocked = {
                 dialog = null
                 page = SettingsPage.Premium
@@ -1936,6 +1966,123 @@ private object Web {
             "privacy" -> if (bn) "privacy-bn.html" else "privacy-en.html"
             "imprint" -> "legal-notice.html"
             else -> if (bn) "index-bn.html" else ""
+        }
+    }
+}
+
+/**
+ * Widget-Auswahl: links/rechts durch alle fünf Widgets wischen, jedes mit seinem
+ * Namen und einer kurzen Live-Vorschau (echte Zahlen, keine statische Probe).
+ * Absichtlich kurz — eine kompakte Karte statt der hohen Vorschau des Launchers.
+ */
+@Composable
+private fun WidgetPickerDialog(
+    settings: LoveSettings,
+    onDismiss: () -> Unit,
+    onAddWidgetFor: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val today = LocalDate.now()
+    val pager = rememberPagerState { widgetPickerItems.size }
+    val item = widgetPickerItems[pager.currentPage]
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Widgets, null) },
+        title = { Text(stringResource(R.string.widget_picker_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->
+                    val entry = widgetPickerItems[page]
+                    val data = remember(settings, today, entry.key) {
+                        widgetPreview(context, settings, entry.key, today)
+                    }
+                    WidgetPreviewCard(data)
+                }
+                Text(
+                    stringResource(item.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    stringResource(item.description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    widgetPickerItems.forEachIndexed { i, _ ->
+                        Box(
+                            Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(if (i == pager.currentPage) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (i == pager.currentPage) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.widget_picker_page, pager.currentPage + 1, widgetPickerItems.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                Text(
+                    stringResource(R.string.widget_picker_live_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onAddWidgetFor(item.key)
+                onDismiss()
+            }) { Text(stringResource(R.string.widget_picker_add)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Kompakte Vorschau eines Widgets: weinrot wie die echte Karte, feste kurze Höhe. */
+@Composable
+private fun WidgetPreviewCard(preview: WidgetPreview) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(168.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF7A2436))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        preview.big?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.displayMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        preview.lines.forEachIndexed { i, line ->
+            Text(
+                line,
+                style = if (i == 0 && preview.big == null) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                },
+                color = if (i == 0) Color(0xFFFFE3E7) else Color(0xFFD9FFE3E7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

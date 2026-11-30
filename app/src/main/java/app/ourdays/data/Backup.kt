@@ -76,6 +76,7 @@ object BackupCodec {
         .put("updateCheck", s.updateCheck)
         .put("showMoments", s.showMoments)
         .put("showLive", s.showLive)
+        .put("showFun", s.showFun)
         .put("showFacts", s.showFacts)
         .put("celebrate", s.celebrate)
         .put("slides", JSONArray().apply { s.slides.forEach { put(File(it).name) } })
@@ -205,6 +206,7 @@ object BackupCodec {
                 .sortedBy { it.date },
             showMoments = o.optBoolean("showMoments", d.showMoments),
             showLive = o.optBoolean("showLive", d.showLive),
+            showFun = o.optBoolean("showFun", d.showFun),
             showFacts = o.optBoolean("showFacts", d.showFacts),
             celebrate = o.optBoolean("celebrate", d.celebrate),
             slides = (0 until (slides?.length() ?: 0))

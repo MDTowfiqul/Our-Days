@@ -4,11 +4,11 @@ package app.ourdays.data
  * Our Chat: Telegram API credentials for TDLib.
  *
  * The user gets these from https://my.telegram.org (log in with the Telegram
- * phone number, then "API development tools"). They are NOT in this file yet
- * on purpose: [API_ID] is 0 and [API_HASH] is a placeholder, so [isConfigured]
- * is false and the chat screen shows a friendly setup message instead of
- * trying to log in. When the user supplies the real values, replace the two
- * constants below — nothing else needs to change.
+ * phone number, then "API development tools") and types them into the
+ * in-app setup screen (ChatScreen.kt); they are stored on the device in
+ * DataStore (LoveRepository.telegramApiCredentials) and read by
+ * [TelegramClient] at startup. [API_ID]/[API_HASH] below stay as fallback
+ * placeholders only — [isConfigured] is false until real values are stored.
  *
  * Never commit a real API ID/hash here, and never invent one: a wrong pair
  * just makes TDLib refuse to log in, and a real pair in the public repo would
@@ -27,6 +27,24 @@ object TelegramConfig {
     /** True only once the user has put real credentials in [API_ID]/[API_HASH] */
     fun isConfigured(apiId: Int = API_ID, apiHash: String = API_HASH): Boolean =
         apiId != 0 && apiHash.isNotBlank() && apiHash != PLACEHOLDER_API_HASH
+
+    /**
+     * Parses a typed API ID: digits only (spaces are ignored), 1..9 digits.
+     * Returns null when the text is not a plausible API ID.
+     */
+    fun parseApiId(raw: String): Int? {
+        val digits = raw.trim().filter { it.isDigit() }
+        if (digits.isEmpty() || digits.length > 9) return null
+        return digits.toIntOrNull()?.takeIf { it != 0 }
+    }
+
+    /**
+     * A real api_hash from my.telegram.org is 32 lowercase hex characters.
+     * Accepts exactly that (case-insensitive); anything else is a typo, not
+     * a hash — the setup screen rejects it instead of letting TDLib fail.
+     */
+    fun isValidApiHash(raw: String): Boolean =
+        Regex("""^[0-9a-fA-F]{32}$""").matches(raw.trim())
 
     /**
      * Normalizes a typed phone number for TDLib: strips spaces, dashes,

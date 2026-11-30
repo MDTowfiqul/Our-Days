@@ -65,7 +65,11 @@ import app.ourdays.ui.PhotoEditorScreen
 import app.ourdays.ui.LoveTheme
 import app.ourdays.ui.LoveViewModel
 import app.ourdays.ui.SettingsScreen
+import app.ourdays.widget.LiveWidgetReceiver
+import app.ourdays.widget.MomentsWidgetReceiver
 import app.ourdays.widget.PhotoWidgetReceiver
+import app.ourdays.widget.SpecialDayCountdownWidgetReceiver
+import app.ourdays.widget.SpecialMomentsWidgetReceiver
 import kotlinx.coroutines.launch
 import ourdays.app.BuildConfig
 import ourdays.app.R
@@ -100,7 +104,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
-            LoveTheme(theme = settings?.theme.orEmpty(), font = settings?.font.orEmpty()) {
+            LoveTheme(theme = settings?.theme.orEmpty(), font = settings?.font.orEmpty(), presetIndex = settings?.presetIndex ?: 0) {
                 val today by vm.today.collectAsStateWithLifecycle()
                 val updateProgress by vm.updateProgress.collectAsStateWithLifecycle()
                 val pairings by vm.pairings.collectAsStateWithLifecycle()
@@ -431,6 +435,7 @@ class MainActivity : ComponentActivity() {
                                             onPickPhotoFor = ::pickPhoto,
                                             onRemovePhoto = vm::removePhoto,
                                             onPreset = vm::setPreset,
+                                            onBackgroundPreset = vm::setBackgroundPreset,
                                             onResetPhoto = vm::resetPhoto,
                                             onNotifications = ::setNotifications,
                                             onNotifyTime = vm::setNotifyTime,
@@ -441,6 +446,7 @@ class MainActivity : ComponentActivity() {
                                                 if (allowed) vm.sendTestNotification() else askPermission()
                                             },
                                             onAddWidget = ::pinWidget,
+                                            onAddWidgetFor = ::pinWidgetFor,
                                             onAdjustPhoto = { editingPhoto = true },
                                             onRestartOnboarding = {
                                                 onboardingStep = 0
@@ -454,6 +460,7 @@ class MainActivity : ComponentActivity() {
                                             onUpdateCheck = vm::setUpdateCheck,
                                             onShowMoments = vm::setShowMoments,
                                             onShowLive = vm::setShowLive,
+                                            onShowFun = vm::setShowFun,
                                             onShowFacts = vm::setShowFacts,
                                             onCelebrate = vm::setCelebrate,
                                             onCheckUpdates = vm::checkUpdatesNow,
@@ -620,6 +627,27 @@ class MainActivity : ComponentActivity() {
         val manager = getSystemService(AppWidgetManager::class.java)
         if (manager.isRequestPinAppWidgetSupported) {
             manager.requestPinAppWidget(ComponentName(this, PhotoWidgetReceiver::class.java), null, null)
+        } else {
+            Toast.makeText(
+                this,
+                getString(R.string.widget_manual_hint),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    /** Das in der Widget-Auswahl gezeigte Widget anpinnen (Schlüssel aus [widgetPickerItems]). */
+    private fun pinWidgetFor(key: String) {
+        val receiver = when (key) {
+            "live" -> LiveWidgetReceiver::class.java
+            "moments" -> MomentsWidgetReceiver::class.java
+            "special_moments" -> SpecialMomentsWidgetReceiver::class.java
+            "special_day" -> SpecialDayCountdownWidgetReceiver::class.java
+            else -> PhotoWidgetReceiver::class.java // "love_card" + unbekannte Schlüssel
+        }
+        val manager = getSystemService(AppWidgetManager::class.java)
+        if (manager.isRequestPinAppWidgetSupported) {
+            manager.requestPinAppWidget(ComponentName(this, receiver), null, null)
         } else {
             Toast.makeText(
                 this,

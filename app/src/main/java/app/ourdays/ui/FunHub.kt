@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material3.Card
@@ -29,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,35 +41,53 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Pairing
 import app.ourdays.data.SurpriseOccasions
-import app.ourdays.data.focusUrl
-import app.ourdays.data.gamesIndexUrl
 import app.ourdays.data.roomCodeForPairing
-import app.ourdays.data.watchUrl
-import app.ourdays.ui.OurChatScreen
+import app.ourdays.ui.games.FocusScreen
+import app.ourdays.ui.games.GamesListScreen
+import app.ourdays.ui.games.NativeGame
+import app.ourdays.ui.games.NeverHaveIEverScreen
+import app.ourdays.ui.games.QuizScreen
+import app.ourdays.ui.games.ThisOrThatScreen
+import app.ourdays.ui.games.TwoTruthsScreen
+import app.ourdays.ui.games.WatchScreen
+import app.ourdays.ui.games.WouldYouRatherScreen
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import ourdays.app.R
 
-/** Die vier Bereiche der Spaß-Seite */
+/**
+ * The Fun sections. Order is the hub order: Our Chat FIRST (the user's
+ * standing order), then Surprise, Our games, Focus together, Watch together.
+ * [cardColor]/[darkText] are the chunky POUCH-style hub cards; [accent] is
+ * the section's brand colour for in-section use.
+ */
 enum class FunSection(
     @StringRes val title: Int,
     @StringRes val subtitle: Int,
-    val iconAsset: String,
+    val iconAsset: String?,
+    val materialIcon: ImageVector?,
     val accent: Color,
+    val cardColor: Color,
+    val darkText: Boolean,
 ) {
-    SURPRISE(R.string.fun_hub_surprise, R.string.fun_hub_surprise_sub, "lottie/heart.json", Color(0xFFFF4D8D)),
-    GAMES(R.string.fun_hub_games, R.string.fun_hub_games_sub, "lottie/target.json", Color(0xFF2196F3)),
-    FOCUS(R.string.fun_hub_focus, R.string.fun_hub_focus_sub, "lottie/clock.json", Color(0xFF2E7D32)),
-    WATCH(R.string.fun_hub_watch, R.string.fun_hub_watch_sub, "lottie/youtube.json", Color(0xFFC2185B)),
+    CHAT(R.string.fun_hub_chat, R.string.fun_hub_chat_sub, null, Icons.Rounded.ChatBubble, Color(0xFFFFC531), Color(0xFFFFC531), true),
+    SURPRISE(R.string.fun_hub_surprise, R.string.fun_hub_surprise_sub, "lottie/heart.json", null, Color(0xFFFF4D8D), Color(0xFFFFF6E5), true),
+    GAMES(R.string.fun_hub_games, R.string.fun_hub_games_sub, "lottie/target.json", null, Color(0xFF2196F3), Color(0xFF2E7CF6), false),
+    FOCUS(R.string.fun_hub_focus, R.string.fun_hub_focus_sub, "lottie/clock.json", null, Color(0xFF2E7D32), Color(0xFF2FBF71), false),
+    WATCH(R.string.fun_hub_watch, R.string.fun_hub_watch_sub, "lottie/youtube.json", null, Color(0xFFC2185B), Color(0xFFFF5C8A), false),
 }
 
 /** Vorlage je Beziehungstyp: eigene Farbe und eigene Worte, gleiche Abläufe */
@@ -124,11 +147,19 @@ private fun funTypeForRelationship(settings: LoveSettings, relationshipId: Strin
 /**
  * Spaß-Tab: erst die vier Bereiche, dann der gewählte Bereich.
  *
- * Zurück gibt es nur hier, einmal: Chat > Miss-you-Seite > Überraschungs-Dialog
- * (der Dialog schließt sich selbst) > Überraschungs-Seite 2 > Seite 1 > Hub.
- * Früher standen hier zwei BackHandler mit voneinander abhängigen Bedingungen —
- * die Seite „Für wen ist das?“ hatte keinen eigenen Zurück-Weg, und Zurück von
- * dort ließ die App abstürzen.
+ * All games, Focus and Watch are NATIVE Compose now — no WebView anywhere on
+ * this path (the old GameWebView calls are gone; ui/GameWebView.kt stays in
+ * the repo unused, it cannot be deleted through the push tool). The floating
+ * Our Chat button sits over every game / Focus / Watch screen.
+ *
+ * HUD + swipe: [onInSectionChange] reports upward whether any Fun section
+ * (including a game, Our Chat, or a Surprise step) is open, so HomeScreen
+ * can hide the bottom bar and disable pager swiping there. The hub itself
+ * (nothing open) reports false.
+ *
+ * Zurück gibt es nur hier, einmal: Chat > Spiel > Spiele-Liste > Hub,
+ * Chat > Miss-you-Seite > Überraschungs-Dialog (der Dialog schließt sich
+ * selbst) > Überraschungs-Seite 2 > Seite 1 > Hub.
  */
 @Composable
 fun FunTab(
@@ -136,20 +167,26 @@ fun FunTab(
     funActions: FunActions,
     pairedIds: Set<String>,
     pairings: Map<String, Pairing> = emptyMap(),
+    onInSectionChange: (Boolean) -> Unit = {},
 ) {
     var section by remember { mutableStateOf<FunSection?>(null) }
     var showChat by remember { mutableStateOf(false) }
+    var game by remember { mutableStateOf<NativeGame?>(null) }
     // Überraschungs-Ablauf: gewählte Beziehung (Seite 1) und Auswahl (Seite 2)
     var surpriseRelId by remember { mutableStateOf<String?>(null) }
     var surprisePick by remember { mutableStateOf<SurprisePick?>(null) }
     // Miss-you-Seite (FunScreen) für eine gewählte Beziehung
     var missYouRelId by remember { mutableStateOf<String?>(null) }
+    val inSection = section != null || showChat || game != null ||
+        missYouRelId != null || surprisePick != null || surpriseRelId != null
+    LaunchedEffect(inSection) { onInSectionChange(inSection) }
     BackHandler(
-        enabled = showChat || missYouRelId != null || surprisePick != null ||
+        enabled = showChat || game != null || missYouRelId != null || surprisePick != null ||
             surpriseRelId != null || section != null,
     ) {
         when {
             showChat -> showChat = false
+            game != null -> game = null
             missYouRelId != null -> missYouRelId = null
             surprisePick != null -> surprisePick = null
             surpriseRelId != null -> surpriseRelId = null
@@ -161,7 +198,14 @@ fun FunTab(
         return
     }
     when (section) {
-        null -> FunHub(settings) { section = it }
+        null -> FunHub(settings) { picked ->
+            if (picked == FunSection.CHAT) showChat = true else section = picked
+        }
+        FunSection.CHAT -> {
+            // Unreachable: the chat card opens OurChatScreen via showChat
+            // (see the FunHub callback above), so section never becomes CHAT.
+            Unit
+        }
         FunSection.SURPRISE -> {
             val missRelId = missYouRelId
             val relId = surpriseRelId
@@ -213,7 +257,28 @@ fun FunTab(
             if (pairing == null) {
                 FunNotPaired(FunSection.GAMES.title) { section = null }
             } else {
-                GameWebView(gamesIndexUrl(roomCodeForPairing(pairing)), onBack = { section = null }, onChatClick = { showChat = true })
+                val roomCode = roomCodeForPairing(pairing)
+                when (game) {
+                    null -> GamesListScreen(
+                        onBack = { section = null },
+                        onPick = { game = it },
+                    )
+                    NativeGame.WOULD_YOU_RATHER -> GameWithChat(onChat = { showChat = true }) {
+                        WouldYouRatherScreen(roomCode, onBack = { game = null })
+                    }
+                    NativeGame.QUIZ -> GameWithChat(onChat = { showChat = true }) {
+                        QuizScreen(roomCode, onBack = { game = null })
+                    }
+                    NativeGame.NEVER_HAVE_I_EVER -> GameWithChat(onChat = { showChat = true }) {
+                        NeverHaveIEverScreen(roomCode, onBack = { game = null })
+                    }
+                    NativeGame.THIS_OR_THAT -> GameWithChat(onChat = { showChat = true }) {
+                        ThisOrThatScreen(roomCode, onBack = { game = null })
+                    }
+                    NativeGame.TWO_TRUTHS -> GameWithChat(onChat = { showChat = true }) {
+                        TwoTruthsScreen(roomCode, onBack = { game = null })
+                    }
+                }
             }
         }
         FunSection.FOCUS -> {
@@ -221,7 +286,9 @@ fun FunTab(
             if (pairing == null) {
                 FunNotPaired(FunSection.FOCUS.title) { section = null }
             } else {
-                GameWebView(focusUrl(roomCodeForPairing(pairing)), titleRes = FunSection.FOCUS.title, onBack = { section = null }, onChatClick = { showChat = true })
+                GameWithChat(onChat = { showChat = true }) {
+                    FocusScreen(roomCodeForPairing(pairing), onBack = { section = null })
+                }
             }
         }
         FunSection.WATCH -> {
@@ -229,8 +296,26 @@ fun FunTab(
             if (pairing == null) {
                 FunNotPaired(FunSection.WATCH.title) { section = null }
             } else {
-                GameWebView(watchUrl(roomCodeForPairing(pairing)), titleRes = FunSection.WATCH.title, onBack = { section = null }, onChatClick = { showChat = true })
+                GameWithChat(onChat = { showChat = true }) {
+                    WatchScreen(roomCodeForPairing(pairing), onBack = { section = null })
+                }
             }
+        }
+    }
+}
+
+/** Floating Our Chat button over a game / Focus / Watch screen. */
+@Composable
+private fun GameWithChat(onChat: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.BottomEnd,
+        ) {
+            ChatFab(onClick = onChat)
         }
     }
 }
@@ -239,7 +324,10 @@ fun FunTab(
 @Composable
 private fun SurpriseTopBar(title: String, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp),
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 8.dp, start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -249,43 +337,106 @@ private fun SurpriseTopBar(title: String, onBack: () -> Unit) {
     }
 }
 
-/** Die vier Bereichs-Karten mit animiertem Icon (useanimations, Lottie) */
+/**
+ * Fun hub, POUCH-style: bold black background, huge playful headline kept
+ * clear of the notch (statusBarsPadding, centred-left headline, never
+ * top-left at the notch), and five big chunky coloured cards that fill the
+ * whole screen with equal weight — no empty bottom half. The bottom bar
+ * still floats over the hub itself, so the column leaves 96 dp clear at
+ * the bottom; inside a section the bar is hidden (see FunTab).
+ */
 @Composable
 fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .background(Color.Black)
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 96.dp),
     ) {
-        Text(stringResource(R.string.fun_hub_title), style = MaterialTheme.typography.headlineMedium)
         Text(
-            settings.namesOf(settings.relationship),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            stringResource(R.string.fun_hub_headline),
+            color = Color.White,
+            fontSize = 44.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 48.sp,
         )
+        Text(
+            stringResource(R.string.fun_hub_headline_accent),
+            color = Color(0xFFFF6B2C),
+            fontSize = 44.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 48.sp,
+        )
+        Row(
+            Modifier.padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                settings.namesOf(settings.relationship),
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 16.sp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier
+                    .rotate(-6f)
+                    .background(Color(0xFF2E7CF6), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.fun_hub_sticker),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
         FunSection.entries.forEach { section ->
+            val textColor = if (section.darkText) Color.Black else Color.White
             Card(
                 onClick = { onSection(section) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = section.cardColor),
             ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionIcon(section.iconAsset)
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(stringResource(section.title), style = MaterialTheme.typography.titleMedium)
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionIcon(section.iconAsset, section.materialIcon)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(start = 16.dp),
+                    ) {
+                        Text(
+                            stringResource(section.title),
+                            color = textColor,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                         Text(
                             stringResource(section.subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = textColor.copy(alpha = 0.75f),
+                            fontSize = 14.sp,
                         )
                     }
+                    Text(
+                        "›",
+                        color = textColor,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(72.dp))
     }
 }
 
@@ -410,14 +561,14 @@ private fun FunNotPaired(@StringRes titleRes: Int, onBack: () -> Unit) {
 }
 
 /**
- * Animiertes Icon aus assets/lottie. Die useanimations-Icons sind schwarz
- * gezeichnet, darum liegen sie auf einem weißen Kreis — so lesen sie sich
- * im hellen wie im dunklen Design.
+ * Animiertes Icon aus assets/lottie (oder ein Material-Icon, wo es kein
+ * Lottie gibt — Our Chat). Die useanimations-Icons sind schwarz gezeichnet,
+ * darum liegen sie auf einem weißen Kreis — so lesen sie sich im hellen wie
+ * im dunklen Design, und auf den bunten Hub-Karten.
  */
 @Composable
-private fun SectionIcon(asset: String, sizeDp: Int = 48) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.Asset(asset))
-    androidx.compose.foundation.layout.Box(
+private fun SectionIcon(asset: String?, materialIcon: ImageVector?, sizeDp: Int = 48) {
+    Box(
         Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
@@ -425,10 +576,20 @@ private fun SectionIcon(asset: String, sizeDp: Int = 48) {
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        LottieAnimation(
-            composition,
-            iterations = LottieConstants.IterateForever,
-            modifier = Modifier.size((sizeDp * 0.72f).dp),
-        )
+        if (asset != null) {
+            val composition by rememberLottieComposition(LottieCompositionSpec.Asset(asset))
+            LottieAnimation(
+                composition,
+                iterations = LottieConstants.IterateForever,
+                modifier = Modifier.size((sizeDp * 0.72f).dp),
+            )
+        } else if (materialIcon != null) {
+            Icon(
+                materialIcon,
+                contentDescription = null,
+                tint = Color.Black,
+                modifier = Modifier.size((sizeDp * 0.55f).dp),
+            )
+        }
     }
 }

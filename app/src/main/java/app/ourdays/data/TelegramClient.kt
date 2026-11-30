@@ -46,6 +46,16 @@ class TelegramClient(private val context: Context) {
     private var tdClient: TdClient? = null
     private var expectClose = false
 
+    /**
+     * API credentials, resolved at startup: the values the user typed into
+     * the in-app setup screen (DataStore) win; the compile-time constants
+     * in [TelegramConfig] are only fallback placeholders. Never a real
+     * value in code.
+     */
+    private val repository = LoveRepository(context)
+    private var resolvedApiId: Int = TelegramConfig.API_ID
+    private var resolvedApiHash: String = TelegramConfig.API_HASH
+
     private val _authState = MutableStateFlow<TelegramAuthState>(
         if (TelegramConfig.isConfigured()) TelegramAuthState.Starting else TelegramAuthState.NotConfigured,
     )
@@ -75,20 +85,48 @@ class TelegramClient(private val context: Context) {
                     list.forEach { if (it.chatId != 0L) allowedChatIds[it.chatId] = it.userId }
                 }
         }
-        if (TelegramConfig.isConfigured()) ensureStarted()
+        scope.launch {
+            resolveCredentials()
+            if (isConfigured) ensureStarted()
+        }
     }
 
-    /** True once real API credentials are in [TelegramConfig] */
-    val isConfigured: Boolean get() = TelegramConfig.isConfigured()
+    /** True once real API credentials are stored on the device (or compiled in) */
+    val isConfigured: Boolean
+        get() = TelegramConfig.isConfigured(resolvedApiId, resolvedApiHash)
+
+    /** Reads the stored API ID + hash (if the user saved them) into memory */
+    private suspend fun resolveCredentials() {
+        val stored = runCatching { repository.telegramApiCredentials.first() }.getOrNull()
+        if (stored != null) {
+            resolvedApiId = stored.first
+            resolvedApiHash = stored.second
+        }
+    }
+
+    /**
+     * Saves API credentials the user typed in the setup screen, then starts
+     * TDLib with them. Returns false when the values do not look like a real
+     * API ID / hash (the screen shows its own error in that case).
+     */
+    suspend fun saveApiCredentials(apiId: Int, apiHash: String): Boolean {
+        if (!TelegramConfig.isConfigured(apiId, apiHash)) return false
+        repository.saveTelegramApiCredentials(apiId, apiHash)
+        resolvedApiId = apiId
+        resolvedApiHash = apiHash
+        ensureStarted()
+        return true
+    }
 
     /** Starts TDLib (once) and begins collecting authorization updates */
     fun ensureStarted() {
-        if (!TelegramConfig.isConfigured()) {
-            _authState.value = TelegramAuthState.NotConfigured
-            return
-        }
-        if (tdClient != null) return
         scope.launch {
+            resolveCredentials()
+            if (!isConfigured) {
+                _authState.value = TelegramAuthState.NotConfigured
+                return@launch
+            }
+            if (tdClient != null) return@launch
             try {
                 try {
                     System.loadLibrary("tdjni")
@@ -101,8 +139,8 @@ class TelegramClient(private val context: Context) {
                 val tdlibDir = File(context.filesDir, "tdlib").apply { mkdirs() }
                 val client = TdClient(
                     filesDir = tdlibDir.absolutePath,
-                    apiId = TelegramConfig.API_ID,
-                    apiHash = TelegramConfig.API_HASH,
+                    apiId = resolvedApiId,
+                    apiHash = resolvedApiHash,
                 )
                 tdClient = client
                 client.init()

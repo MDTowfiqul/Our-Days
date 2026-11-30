@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -169,13 +170,45 @@ object AppThemes {
 }
 
 @Composable
-fun LoveTheme(theme: String = AppThemes.LIGHT, font: String = "", content: @Composable () -> Unit) {
-    val colors = AppThemes.scheme(theme)
+fun LoveTheme(theme: String = AppThemes.LIGHT, font: String = "", presetIndex: Int = 0, content: @Composable () -> Unit) {
+    // Dunkle Schemen bleiben dunkel: ein helles Motiv darf den Dunkelmodus nicht aufhellen.
+    val dark = theme == AppThemes.DARK || (theme == AppThemes.SYSTEM && isSystemInDarkTheme())
+    val base = AppThemes.scheme(theme)
+    // Index 0 ist das Standardmotiv (Weinrot): Es lässt das helle Standardschema
+    // unverändert, damit Nutzer ohne eigene Wahl weiterhin das gewohnte Rosa sehen.
+    val colors = if (!dark && presetIndex != 0) {
+        Presets.getOrNull(presetIndex)?.let { base.withPresetBackground(it) } ?: base
+    } else {
+        base
+    }
     val typography = remember(font) { AppFonts.typography(AppFonts.find(font)) }
     MaterialTheme(colorScheme = colors, typography = typography) {
         // Standard-Textfarbe passend zum Hintergrund, sonst ist Text ohne eigene Farbe im Dunkelmodus schwarz
         CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
     }
+}
+
+/**
+ * App-Hintergrund aus dem gewählten Standardmotiv: Die hellste Farbe des
+ * Verlaufs wird stark mit Weiß aufgehellt und färbt Hintergrund und Karten
+ * (die surface-Familie) ein — sonst bliebe der Bildschirm rosa, weil alle
+ * Karten ihre Farbe aus dem Schema nehmen. Hauptfarbe, Textfarben und die
+ * dunklen Schemen bleiben unverändert; die aufgehellten Töne sind hell genug,
+ * dass der dunkle Text darauf lesbar bleibt.
+ */
+private fun androidx.compose.material3.ColorScheme.withPresetBackground(preset: Preset): androidx.compose.material3.ColorScheme {
+    val tint = preset.colors.lastOrNull() ?: return this
+    return copy(
+        background = lerp(tint, Color.White, 0.90f),
+        surface = lerp(tint, Color.White, 0.90f),
+        surfaceVariant = lerp(tint, Color.White, 0.82f),
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = lerp(tint, Color.White, 0.94f),
+        surfaceContainer = lerp(tint, Color.White, 0.88f),
+        surfaceContainerHigh = lerp(tint, Color.White, 0.84f),
+        surfaceContainerHighest = lerp(tint, Color.White, 0.80f),
+        outlineVariant = lerp(tint, Color.White, 0.68f),
+    )
 }
 
 /** Standardmotive, falls kein eigenes Foto gewählt ist. Alle Verläufe sind Premium. */

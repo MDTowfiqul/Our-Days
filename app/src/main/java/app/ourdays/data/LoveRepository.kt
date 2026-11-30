@@ -84,6 +84,8 @@ data class LoveSettings(
     val showMoments: Boolean = true,
     /** Live-Zähler anzeigen (lässt sich ausblenden) */
     val showLive: Boolean = true,
+    /** Spaß-Bereich anzeigen (lässt sich ausblenden, die Daten bleiben erhalten) */
+    val showFun: Boolean = true,
     /** Lustige Zahlen auf der Übersicht (z. B. Wochenenden und Vollmonde zusammen) */
     val showFacts: Boolean = true,
     /** Kleine Konfetti-Feier an Jahrestagen und runden Tagen */
@@ -234,6 +236,7 @@ private object Keys {
     val moments = stringPreferencesKey("moments")
     val showMoments = booleanPreferencesKey("show_moments")
     val showLive = booleanPreferencesKey("show_live")
+    val showFun = booleanPreferencesKey("show_fun")
     val showFacts = booleanPreferencesKey("show_facts")
     val celebrate = booleanPreferencesKey("celebrate")
     val slides = stringPreferencesKey("slides")
@@ -251,6 +254,9 @@ private object Keys {
     val deletedPeople = stringPreferencesKey("deleted_people")
     val deletedRelationships = stringPreferencesKey("deleted_relationships")
     val theme = stringPreferencesKey("theme")
+    /** Our Chat: the user's own Telegram API credentials, typed in the app. */
+    val telegramApiId = intPreferencesKey("telegram_api_id")
+    val telegramApiHash = stringPreferencesKey("telegram_api_hash")
 }
 
 /**
@@ -328,6 +334,7 @@ class LoveRepository(private val context: Context) {
             moments = MomentCodec.decode(this[Keys.moments]).sortedBy { it.date },
             showMoments = this[Keys.showMoments] ?: d.showMoments,
             showLive = this[Keys.showLive] ?: d.showLive,
+            showFun = this[Keys.showFun] ?: d.showFun,
             showFacts = this[Keys.showFacts] ?: d.showFacts,
             celebrate = this[Keys.celebrate] ?: d.celebrate,
             slides = PathListCodec.decode(this[Keys.slides]).filter { File(it).exists() },
@@ -441,6 +448,26 @@ class LoveRepository(private val context: Context) {
     suspend fun setDiscreet(on: Boolean) = context.dataStore.edit { it[Keys.discreet] = on }
 
     /**
+     * Our Chat: saves the Telegram API ID + hash the user typed in the app.
+     * Stored on this device only, in the same DataStore as the other
+     * settings — never in code, never committed. Returns the pair that was
+     * saved. Use [telegramApiCredentials] to read them back.
+     */
+    suspend fun saveTelegramApiCredentials(apiId: Int, apiHash: String) =
+        context.dataStore.edit {
+            it[Keys.telegramApiId] = apiId
+            it[Keys.telegramApiHash] = apiHash
+        }
+
+    /** Our Chat: the stored API ID + hash, or null when nothing was saved. */
+    val telegramApiCredentials: Flow<Pair<Int, String>?> =
+        context.dataStore.data.map { prefs ->
+            val apiId = prefs[Keys.telegramApiId] ?: 0
+            val apiHash = prefs[Keys.telegramApiHash]
+            if (apiId != 0 && !apiHash.isNullOrBlank()) apiId to apiHash else null
+        }
+
+    /**
      * Speichert einen neuen oder geänderten Moment. [newPhotos] werden in den App-Speicher
      * kopiert und angehängt, [removedPhotos] sind bisherige Pfade, die dabei gelöscht werden.
      */
@@ -471,6 +498,8 @@ class LoveRepository(private val context: Context) {
     suspend fun setShowMoments(show: Boolean) = context.dataStore.edit { it[Keys.showMoments] = show }
 
     suspend fun setShowLive(show: Boolean) = context.dataStore.edit { it[Keys.showLive] = show }
+
+    suspend fun setShowFun(show: Boolean) = context.dataStore.edit { it[Keys.showFun] = show }
 
     suspend fun setShowFacts(show: Boolean) = context.dataStore.edit { it[Keys.showFacts] = show }
 
@@ -811,6 +840,7 @@ class LoveRepository(private val context: Context) {
             p[Keys.moments] = MomentCodec.encode(restored.moments)
             p[Keys.showMoments] = restored.showMoments
             p[Keys.showLive] = restored.showLive
+            p[Keys.showFun] = restored.showFun
             p[Keys.showFacts] = restored.showFacts
             p[Keys.celebrate] = restored.celebrate
             p[Keys.slides] = PathListCodec.encode(restored.slides)
@@ -848,6 +878,15 @@ class LoveRepository(private val context: Context) {
             it.remove(Keys.photo)
             it[Keys.preset] = index
         }
+    }
+
+    /**
+     * Nur das Hintergrundmotiv wechseln (Theme-Dialog): schreibt nur den
+     * Preset-Schlüssel und löscht — anders als [setPreset] — das Heldenfoto
+     * nicht. Die Motiv-Auswahl (Foto ersetzen) nutzt weiterhin [setPreset].
+     */
+    suspend fun setBackgroundPreset(index: Int) {
+        context.dataStore.edit { it[Keys.preset] = index }
     }
 
     suspend fun resetPhoto() = setPreset(0)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fun rebuild round 2 (Agent A): step-by-step Telegram backup guide. strings.xml is owned by another agent. -->
+    <string name="cloud_guide_intro">Telegram stores your encrypted backup, so you need your own bot. It takes about 5 minutes, once. Here is how:</string>
+    <string name="cloud_guide_step1_title">Create your own bot</string>
+    <string name="cloud_guide_step1_text">A bot is a small Telegram account that only delivers your backups to you. Open Telegram and search for @BotFather. Send it /newbot, give your bot a name and a username, and it will send you a bot token — a long code like 123456:ABC-def1234. That token is the password for your bot: keep it secret and never share it.</string>
+    <string name="cloud_guide_step2_title">Talk to your bot</string>
+    <string name="cloud_guide_step2_text">Open your new bot in Telegram and send it any message, for example “hi”. Telegram only lets a bot message you after you have messaged it first — without this step the test below will fail.</string>
+    <string name="cloud_guide_step3_title">Find your chat ID</string>
+    <string name="cloud_guide_step3_text">Your chat ID is the number Telegram uses for your chat with the bot. In your browser open https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates — replace &lt;TOKEN&gt; with your bot token. Look for “chat” and the number next to “id” (for example 123456789). That number is your chat ID.</string>
+    <string name="cloud_guide_step4_title">Enter the details and tap Test</string>
+    <string name="cloud_guide_step4_text">Paste the bot token and your chat ID into the fields here and tap Test. Your bot should send you a test message in Telegram. If nothing arrives, check the token and make sure you sent your bot a message first (step 2).</string>
+    <string name="cloud_guide_step5_title">Choose a backup password</string>
+    <string name="cloud_guide_step5_text">Your backup is encrypted with this password before it is uploaded. Without it nobody — not even you — can restore your backup. Pick a password you will remember and write it down somewhere safe.</string>
+    <string name="cloud_guide_step6_title">Choose how often, then back up</string>
+    <string name="cloud_guide_step6_text">Daily or Weekly sets how often the app backs up on its own. Wi-Fi only means it never uses mobile data. When you are ready, tap “Back up now” for your first backup. To restore later — for example on a new phone — come back here, enter the same token, chat ID and password, and tap “Restore a backup”.</string>
+    <string name="cloud_guide_tip">Tip: if you lose your backup password, the backup is gone for good — not even we can open it. Keep the password and the bot token somewhere safe.</string>
+</resources>

@@ -3,6 +3,8 @@ package app.ourdays.ui
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,7 +131,7 @@ fun OurChatScreen(onBack: () -> Unit) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val auth = authState) {
-                is TelegramAuthState.NotConfigured -> NotConfiguredScreen()
+                is TelegramAuthState.NotConfigured -> NotConfiguredScreen(state)
                 is TelegramAuthState.Starting -> CenteredProgress(R.string.chat_connecting)
                 is TelegramAuthState.WaitPhoneNumber ->
                     LoginPhoneScreen(state, authBusy)
@@ -188,13 +190,32 @@ fun ChatFab(onClick: () -> Unit) {
 
 // ---- Login / setup ----
 
+/**
+ * In-app Telegram API setup — the fix for getting stuck at my.telegram.org.
+ *
+ * The old screen only had a button that opened the site in the external
+ * browser, where the user was stranded with no way back. This screen keeps
+ * everything in the app: numbered steps for where the two values come from,
+ * paste fields, and Save. The link to my.telegram.org is OPTIONAL (clearly
+ * labelled: open it yourself, then come back here and paste) — the user is
+ * never forced to leave the app, and nothing here closes when they do.
+ * No Custom Tab dependency exists in this app, so the link opens in the
+ * system browser only when the user taps it, with the "come back and paste"
+ * note right underneath.
+ */
 @Composable
-private fun NotConfiguredScreen() {
+private fun NotConfiguredScreen(state: OurChatState) {
     val uriHandler = LocalUriHandler.current
+    var apiId by remember { mutableStateOf("") }
+    var apiHash by remember { mutableStateOf("") }
+    val busy by state.setupBusy.collectAsState()
+    val saved by state.setupSaved.collectAsState()
+    val invalid by state.setupInvalid.collectAsState()
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
     ) {
         Icon(
             Icons.Filled.Chat,
@@ -204,21 +225,84 @@ private fun NotConfiguredScreen() {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            stringResource(R.string.chat_not_configured),
+            stringResource(R.string.chat_setup_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            stringResource(R.string.chat_not_configured_text),
+            stringResource(R.string.chat_setup_intro),
             style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.chat_setup_step1), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.chat_setup_step2), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.chat_setup_step3), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.chat_setup_step4), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(16.dp))
         Button(onClick = { uriHandler.openUri("https://my.telegram.org") }) {
-            Text(stringResource(R.string.chat_open_telegram_api))
+            Text(stringResource(R.string.chat_setup_open_site))
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.chat_setup_open_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(
+            value = apiId,
+            onValueChange = { apiId = it.filter { c -> c.isDigit() } },
+            label = { Text(stringResource(R.string.chat_setup_api_id)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = apiHash,
+            onValueChange = { apiHash = it.trim() },
+            label = { Text(stringResource(R.string.chat_setup_api_hash)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (invalid) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.chat_setup_invalid),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (saved) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.chat_setup_saved),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = { state.saveApiCredentials(apiId, apiHash) },
+            enabled = !busy && apiId.isNotBlank() && apiHash.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Text(stringResource(R.string.chat_setup_save))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -656,7 +740,36 @@ private class OurChatState(private val context: Context, private val scope: Coro
         }
     }
 
+    private val _setupBusy = MutableStateFlow(false)
+    val setupBusy: StateFlow<Boolean> = _setupBusy.asStateFlow()
+
+    private val _setupSaved = MutableStateFlow(false)
+    val setupSaved: StateFlow<Boolean> = _setupSaved.asStateFlow()
+
+    private val _setupInvalid = MutableStateFlow(false)
+    val setupInvalid: StateFlow<Boolean> = _setupInvalid.asStateFlow()
+
     fun start() = client.ensureStarted()
+
+    /** Validates the typed API ID + hash and saves them on the device */
+    fun saveApiCredentials(apiIdText: String, apiHashText: String) {
+        scope.launch {
+            _setupBusy.value = true
+            _setupInvalid.value = false
+            _setupSaved.value = false
+            val apiId = TelegramConfig.parseApiId(apiIdText)
+            val apiHash = apiHashText.trim()
+            if (apiId == null || !TelegramConfig.isValidApiHash(apiHash)) {
+                _setupInvalid.value = true
+                _setupBusy.value = false
+                return@launch
+            }
+            val ok = client.saveApiCredentials(apiId, apiHash)
+            _setupBusy.value = false
+            _setupSaved.value = ok
+            if (!ok) _setupInvalid.value = true
+        }
+    }
 
     fun close() = client.close()
 

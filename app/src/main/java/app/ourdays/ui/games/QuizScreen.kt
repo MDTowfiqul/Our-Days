@@ -97,7 +97,7 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                     lang,
                     onBack,
                 ) {
-                    GameLoading(lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"))
+                    GameWaitingForPartner(roomCode, stringResource(R.string.game_quiz), lang, onBack)
                 }
             } else if (round > rounds) {
                 val pts = quizScores(node, players)
@@ -132,6 +132,7 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                 val revealed = answer != null && guess != null
                 val myPick = if (iAmAbout) answer else guess
                 var pickSent by remember(round) { mutableStateOf(false) }
+                var sendError by remember(round) { mutableStateOf(false) }
                 val dataQ = lang.text(question.enQ, question.bnQ)
                 val options = if (lang.lang == "bn") question.bnOptions else question.enOptions
 
@@ -185,9 +186,11 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                             Button(
                                 onClick = {
                                     pickSent = true
+                                    sendError = false
                                     scope.launch {
                                         val field = if (iAmAbout) "answer" else "guess"
-                                        sync.putNode(roomCode, "quiz/$round/$field", i.toString())
+                                        val ok = sync.putNode(roomCode, "quiz/$round/$field", i.toString())
+                                        if (!ok) { pickSent = false; sendError = true }
                                     }
                                 },
                                 enabled = myPick == null && !pickSent,
@@ -211,6 +214,7 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                                 )
                             }
                         }
+                        if (sendError) SendErrorLine(lang)
                         if (myPick != null && !revealed) {
                             WaitingLine(
                                 lang.text(
@@ -255,7 +259,8 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                                 Button(
                                     onClick = {
                                         scope.launch {
-                                            sync.putNode(roomCode, "quiz/round", (round + 1).toString())
+                                            val ok = sync.putNode(roomCode, "quiz/round", (round + 1).toString())
+                                            if (!ok) sendError = true
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = GamePink),

@@ -97,7 +97,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
         JoinState.JOINED -> {
             if (players.size < 2) {
                 GameScaffold(stringResource(R.string.game_tt), "", lang, onBack) {
-                    GameLoading(lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"))
+                    GameWaitingForPartner(roomCode, stringResource(R.string.game_tt), lang, onBack)
                 }
             } else if (round > rounds) {
                 val pts = ttScores(node, players)
@@ -132,6 +132,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                 val guess = roundNode?.optLongOrNull("guess")?.toInt()
                 // THE render gate: the lie is marked only after the guess lands.
                 val revealed = lie != null && guess != null
+                var sendError by remember(round) { mutableStateOf(false) }
 
                 GameScaffold(
                     stringResource(R.string.game_tt),
@@ -151,12 +152,15 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                 TellerWrite(
                                     round = round,
                                     lang = lang,
+                                    sendError = sendError,
                                     onSend = { vals, liePick ->
+                                        sendError = false
                                         scope.launch {
                                             val body = JSONObject()
                                                 .put("statements", JSONArray(vals))
                                                 .put("lie", liePick)
-                                            sync.putNode(roomCode, "tt/$round", body.toString())
+                                            val ok = sync.putNode(roomCode, "tt/$round", body.toString())
+                                            if (!ok) sendError = true
                                         }
                                     },
                                 )
@@ -207,8 +211,10 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                     val border = if (!revealed && guess == i) GamePink else Color.Transparent
                                     Button(
                                         onClick = {
+                                            sendError = false
                                             scope.launch {
-                                                sync.putNode(roomCode, "tt/$round/guess", i.toString())
+                                                val ok = sync.putNode(roomCode, "tt/$round/guess", i.toString())
+                                                if (!ok) sendError = true
                                             }
                                         },
                                         enabled = guess == null,
@@ -231,6 +237,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                         )
                                     }
                                 }
+                                if (sendError) SendErrorLine(lang)
                                 if (guess != null && !revealed) {
                                     WaitingLine(lang.text("You guessed — waiting for the reveal…", "তুমি অনুমান করেছ — ফলাফলের অপেক্ষায়…"))
                                 }
@@ -254,7 +261,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TellerWrite(round: Int, lang: GameLangState, onSend: (List<String>, Int) -> Unit) {
+private fun TellerWrite(round: Int, lang: GameLangState, sendError: Boolean = false, onSend: (List<String>, Int) -> Unit) {
     val drafts = remember(round) { mutableStateListOf("", "", "") }
     var liePick by remember(round) { mutableIntStateOf(-1) }
     Text(
@@ -299,6 +306,7 @@ private fun TellerWrite(round: Int, lang: GameLangState, onSend: (List<String>, 
     ) {
         Text(lang.text("Send", "পাঠাও"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     }
+    if (sendError) SendErrorLine(lang)
 }
 
 @Composable
@@ -312,6 +320,7 @@ private fun TtReveal(
 ) {
     val sync = rememberGameSync()
     val scope = rememberCoroutineScope()
+    var sendError by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -338,7 +347,8 @@ private fun TtReveal(
         Button(
             onClick = {
                 scope.launch {
-                    sync.putNode(roomCode, "tt/round", (round + 1).toString())
+                    val ok = sync.putNode(roomCode, "tt/round", (round + 1).toString())
+                    if (!ok) sendError = true
                 }
             },
             colors = ButtonDefaults.buttonColors(containerColor = GamePink),
@@ -346,6 +356,7 @@ private fun TtReveal(
         ) {
             Text(lang.text("Next →", "পরেরটি →"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
+        if (sendError) SendErrorLine(lang)
     }
 }
 

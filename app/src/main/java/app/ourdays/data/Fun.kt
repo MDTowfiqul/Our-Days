@@ -25,8 +25,12 @@ fun buildPlanLink(
     menu: String?,
     destination: String?,
     message: String? = null,
+    /** Unlock-Hinweise für die Überraschungs-Box (rund 4): bis zu 3, als hint1..hint3. */
+    hints: List<String> = emptyList(),
 ): String {
-    val params = listOfNotNull(
+    val hintParams = hints.filter { it.isNotBlank() }.take(3)
+        .mapIndexed { i, hint -> "hint${i + 1}" to hint }
+    val params = (listOfNotNull(
         "kind" to kind,
         "names" to names,
         "date" to date?.toString(),
@@ -34,7 +38,7 @@ fun buildPlanLink(
         "menu" to menu,
         "dest" to destination,
         "msg" to message,
-    ).filter { it.second?.isNotBlank() == true }
+    ) + hintParams).filter { it.second?.isNotBlank() == true }
     return buildString {
         append(PLAN_PAGE_BASE_URL)
         append("?")

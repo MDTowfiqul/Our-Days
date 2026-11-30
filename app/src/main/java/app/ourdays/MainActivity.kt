@@ -486,7 +486,7 @@ class MainActivity : ComponentActivity() {
                                             onAutoBackup = { on -> if (on) folderPicker.launch(null) else vm.disableAutoBackup() },
                                             language = remember { AppLanguage.current(this@MainActivity) },
                                             onLanguage = { AppLanguage.set(this@MainActivity, it) },
-                                            onSavePerson = vm::savePerson,
+                                            onSavePerson = vm::savePersonWithPhotos,
                                             onDeletePerson = vm::deletePerson,
                                             onSaveRelationship = vm::saveRelationship,
                                             onDeleteRelationship = vm::deleteRelationship,

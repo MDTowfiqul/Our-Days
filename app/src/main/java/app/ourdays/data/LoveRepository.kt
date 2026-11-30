@@ -989,6 +989,12 @@ class LoveRepository(private val context: Context) {
 
     suspend fun setTheme(id: String) = context.dataStore.edit { it[Keys.theme] = id }
 
+    /** Ein Motiv in einem Schritt: Farbschema und Hintergrund zusammen speichern. */
+    suspend fun setThemeWithPreset(id: String, preset: Int) = context.dataStore.edit {
+        it[Keys.theme] = id
+        it[Keys.preset] = preset
+    }
+
     suspend fun setHomePage(page: Int) = context.dataStore.edit { it[Keys.homePage] = page }
 
     /** true, wenn für [day] noch keine Mitteilung verschickt wurde (und merkt ihn sich). */

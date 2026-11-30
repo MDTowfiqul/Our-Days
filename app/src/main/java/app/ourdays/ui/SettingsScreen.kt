@@ -242,7 +242,8 @@ fun SettingsScreen(
     onWidgetRelationship: (String) -> Unit = {},
     onDiscreet: (Boolean) -> Unit = {},
     onFont: (String) -> Unit = {},
-    onTheme: (String) -> Unit = {},
+    /** Ein Motiv wählen: Farbschema und Hintergrund in einem Schritt (Theme-Dialog) */
+    onThemeWithPreset: (String, Int) -> Unit = { _, _ -> },
     /** App-Sperre mit Fingerabdruck, Gesicht oder PIN */
     appLock: Boolean = false,
     onAppLock: (Boolean) -> Unit = {},
@@ -782,8 +783,7 @@ fun SettingsScreen(
             presetIndex = settings.presetIndex,
             isPremium = isPremium,
             premiumAvailable = premiumAvailable,
-            onSelectTheme = onTheme,
-            onSelectPreset = onBackgroundPreset,
+            onSelect = onThemeWithPreset,
             onLocked = {
                 dialog = null
                 page = SettingsPage.Premium

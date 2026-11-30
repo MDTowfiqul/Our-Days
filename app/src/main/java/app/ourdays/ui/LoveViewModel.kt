@@ -114,6 +114,7 @@ class LoveViewModel(app: Application) : AndroidViewModel(app) {
     fun setRemindBefore(days: Int) = viewModelScope.launch { repo.setRemindBefore(days) }
     fun setFont(id: String) = viewModelScope.launch { repo.setFont(id) }
     fun setTheme(id: String) = viewModelScope.launch { repo.setTheme(id) }
+    fun setThemeWithPreset(id: String, preset: Int) = viewModelScope.launch { repo.setThemeWithPreset(id, preset) }
     fun setChangelogSeen(code: Int) = viewModelScope.launch { repo.setChangelogSeen(code) }
     fun setShowChangelog(on: Boolean) = viewModelScope.launch { repo.setShowChangelog(on) }
 

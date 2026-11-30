@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -250,134 +249,108 @@ val Presets = listOf(
 )
 
 /**
- * Theme-Auswahl: Farbschema und Hintergrund an einer Stelle. Ein Tipp wechselt
- * sofort in der ganzen App, so sieht man direkt, wie es wirkt. Premium-Einträge
- * sind ohne Premium gesperrt (Tippen führt zum Einlösen); in Builds ohne
- * Premium (GitHub/F-Droid) erscheinen sie gar nicht erst.
+ * Ein Motiv = Farbe und Hintergrund zusammen. Eine Zeile je Motiv — Name,
+ * Haupt-Farbwert und die sechs Farbtöne, wie auf der Vorlage. Ein Tipp
+ * wechselt sofort in der ganzen App. Premium-Motive sind ohne Premium
+ * gesperrt (Tippen führt zum Einlösen); in Builds ohne Premium (GitHub/
+ * F-Droid) erscheinen sie gar nicht erst. Die alten Farbschemen Rose, Ocean
+ * und Forest sowie „System" stehen hier nicht mehr zur Wahl; ein bereits
+ * gespeicherter Wert bleibt wirksam, bis ein neues Motiv gewählt wird.
  */
+data class ThemeChoice(
+    val themeId: String,
+    val presetIndex: Int,
+    @androidx.annotation.StringRes val label: Int,
+    val baseHex: String,
+    val dots: List<Color>,
+    val premium: Boolean = false,
+)
+
+/** Die Motive in der Reihenfolge der Vorlage: Standard zuerst, dann die fünf Paletten, dann Dunkel. */
+val ThemeChoices = listOf(
+    ThemeChoice(AppThemes.LIGHT, 0, R.string.preset_default, "#8B1E31", Presets[0].colors),
+    ThemeChoice(AppThemes.LIGHT, 1, R.string.preset_dark_green, "#0A3323", Presets[1].colors, premium = true),
+    ThemeChoice(AppThemes.LIGHT, 2, R.string.preset_moss_green, "#839958", Presets[2].colors, premium = true),
+    ThemeChoice(AppThemes.LIGHT, 3, R.string.preset_beige, "#F7F4D5", Presets[3].colors, premium = true),
+    ThemeChoice(AppThemes.LIGHT, 4, R.string.preset_rosy_brown, "#D3968C", Presets[4].colors, premium = true),
+    ThemeChoice(AppThemes.LIGHT, 5, R.string.preset_midnight_green, "#105666", Presets[5].colors, premium = true),
+    ThemeChoice(
+        AppThemes.DARK, 0, R.string.theme_dark, "#1A1112",
+        listOf(
+            Color(0xFF140C0D), Color(0xFF1A1112), Color(0xFF22191A),
+            Color(0xFF524344), Color(0xFF8B1E31), Color(0xFFFFB2B9),
+        ),
+    ),
+)
+
+/** Die gewählte Zeile aus (theme, presetIndex); kein Treffer = alter Wert (z. B. Rose), keine Zeile markiert. */
+fun themeChoiceFor(themeId: String, presetIndex: Int): ThemeChoice? =
+    ThemeChoices.firstOrNull { it.themeId == themeId && it.presetIndex == presetIndex }
+
 @Composable
 fun ThemeDialog(
     selected: String,
     presetIndex: Int,
     isPremium: Boolean,
     premiumAvailable: Boolean,
-    onSelectTheme: (String) -> Unit,
-    onSelectPreset: (Int) -> Unit,
+    onSelect: (String, Int) -> Unit,
     onLocked: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val current = AppThemes.find(selected).id
+    val current = themeChoiceFor(selected, presetIndex)
+    val choices = if (!premiumAvailable) ThemeChoices.filter { !it.premium } else ThemeChoices
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.theme_title)) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                Text(
-                    stringResource(R.string.theme_section_colour),
-                    style = LabelCaps,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-                AppThemes.forPicker(premiumAvailable, isPremium).forEach { theme ->
-                    val locked = theme.premium && !isPremium
+                choices.forEach { choice ->
+                    val locked = choice.premium && !isPremium
+                    val selectedRow = choice == current
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = theme.id == current, role = Role.RadioButton) {
-                                if (locked) onLocked() else onSelectTheme(theme.id)
+                            .selectable(selected = selectedRow, role = Role.RadioButton) {
+                                if (locked) onLocked() else onSelect(choice.themeId, choice.presetIndex)
                             }
                             .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = theme.id == current, onClick = null)
-                        Text(
-                            stringResource(theme.label),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier
+                        RadioButton(selected = selectedRow, onClick = null)
+                        Column(
+                            Modifier
                                 .padding(start = 12.dp)
                                 .weight(1f),
-                        )
-                        if (locked) LockedBadge()
-                    }
-                }
-                if (premiumAvailable) {
-                    Text(
-                        stringResource(R.string.theme_section_background),
-                        style = LabelCaps,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
-                    )
-                    // Farbkreise statt Farbnamen: Jede Palette ist ein kleiner
-                    // Kreis mit ihrem eigenen Verlauf (tief nach hell). Der
-                    // gewählte Kreis bekommt einen Ring und ein Häkchen; ein
-                    // gesperrter Kreis zeigt ein Schloss. Der Name steht nur in
-                    // der Zugänglichkeits-Beschreibung, nicht als sichtbarer Text.
-                    // Drei Kreise pro Zeile, kein Lazy-Layout im Dialog.
-                    Presets.chunked(3).forEach { row ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp),
                         ) {
-                            row.forEach { preset ->
-                                val i = Presets.indexOf(preset)
-                                val locked = preset.premium && !isPremium
-                                val selectedCircle = i == presetIndex
-                                val presetName = stringResource(preset.name)
+                            Text(
+                                stringResource(choice.label),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                choice.baseHex,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            choice.dots.forEach { dot ->
                                 Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(56.dp)
+                                    Modifier
+                                        .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(preset.brush)
-                                        .then(
-                                            if (selectedCircle) Modifier.border(
-                                                BorderStroke(3.dp, MaterialTheme.colorScheme.primary),
-                                                CircleShape,
-                                            ) else Modifier,
-                                        )
-                                        .selectable(selected = selectedCircle, role = Role.RadioButton) {
-                                            if (locked) onLocked() else onSelectPreset(i)
-                                        }
-                                        .semantics { contentDescription = presetName },
-                                ) {
-                                    if (selectedCircle) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                        }
-                                    }
-                                    if (locked) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surface),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Lock,
-                                                contentDescription = stringResource(R.string.premium_badge),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(12.dp),
-                                            )
-                                        }
-                                    }
-                                }
+                                        .background(dot)
+                                        .border(
+                                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            CircleShape,
+                                        ),
+                                )
                             }
+                        }
+                        if (locked) {
+                            Box(Modifier.padding(start = 8.dp)) { LockedBadge() }
                         }
                     }
                 }

@@ -1,1 +1,1 @@
-Tap a value in live mode to see the total, the others blur for a moment. Live mode can now be hidden in the settings. New love card widget without a photo. Updates in the GitHub version now always install directly.
+New: Surprise is rebuilt — pick an occasion and send a surprise, play Would You Rather, quizzes and more together, Focus together and Watch together live with your partner. Our Chat is here with QR login — scan from Telegram, no code needed. Plus a bottom bar that stays above the nav panel, theme palettes, and 4 new widgets.

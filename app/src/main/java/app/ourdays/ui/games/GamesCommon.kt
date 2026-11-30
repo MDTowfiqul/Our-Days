@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ourdays.data.GameSync
+import app.ourdays.data.optStringOrNull
+import org.json.JSONObject
 import ourdays.app.R
 
 /** Dark game background, same as the web games (#0F0C20). */
@@ -283,6 +286,110 @@ fun PickCard(
     }
 }
 
+/**
+ * Send failure (round 4): every game write goes through a putNode whose
+ * Boolean result used to be ignored — a tap that failed left the button
+ * dead with no feedback, which is exactly the "games don't respond" bug.
+ * Callers set their error flag on `false` and show this line; the tap
+ * itself stays enabled, so tapping again retries the send.
+ */
+@Composable
+fun SendErrorLine(lang: GameLangState) {
+    Text(
+        lang.text(
+            "Couldn't send — check your connection, then tap again.",
+            "পাঠানো যায়নি — সংযোগ দেখে আবার চাপো।",
+        ),
+        color = Color(0xFFFF8A8A),
+        fontSize = 15.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+    )
+}
+
+/** Shares an invite so the partner opens the same game on their phone. */
+private fun shareGameInvite(context: android.content.Context, roomCode: String, title: String, lang: GameLangState) {
+    val text = lang.text(
+        "Play $title with me in Our Days! Open the game on your phone — same room ($roomCode).",
+        "আমার সাথে Our Days-এ $title খেলো! তোমার ফোনে গেমটা খোলো — একই রুম ($roomCode)।",
+    )
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    context.startActivity(
+        android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}
+
+/**
+ * The partner's pick from a polled `answers` node — the pick of any UID that
+ * is not mine. The literal key "null" is ignored: an old build wrote answers
+ * under "null" (its GameSync had never authenticated, so uid was null), and
+ * that phantom pick must never count as the partner's.
+ */
+fun theirPickFromAnswers(answers: JSONObject?, myUid: String?): String? {
+    if (answers == null) return null
+    val uids = answers.keys()
+    while (uids.hasNext()) {
+        val u = uids.next()
+        if (u != myUid && u != "null") return answers.optStringOrNull(u)
+    }
+    return null
+}
+
+/**
+ * Waiting for the partner (round 4): the old screens showed only a bare
+ * spinner here. Now the wait is named, and an Invite button shares the
+ * room so the partner can open the same game on their phone.
+ */
+@Composable
+fun GameWaitingForPartner(
+    roomCode: String,
+    title: String,
+    lang: GameLangState,
+    onBack: () -> Unit,
+    /** Round 5: lets the wait end in solo play instead of a dead end. */
+    onPlayAlone: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(color = GamePink)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"),
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 17.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = { shareGameInvite(context, roomCode, title, lang) },
+            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+        ) {
+            Text(lang.text("Invite partner", "সঙ্গীকে ডাকো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (onPlayAlone != null) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onPlayAlone,
+                modifier = Modifier.fillMaxWidth(0.7f),
+            ) {
+                Text(lang.text("Play alone instead", "একা খেলো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onBack) {
+            Text(stringResource(R.string.back), color = Color.White)
+        }
+    }
+}
+
 /** "You picked — waiting for your partner…" — the ONLY thing shown pre-reveal. */
 @Composable
 fun WaitingLine(text: String) {
@@ -295,6 +402,42 @@ fun WaitingLine(text: String) {
             .fillMaxWidth()
             .padding(top = 20.dp),
     )
+}
+
+/**
+ * Waiting with a way out (round 5): after a pick, the partner may never
+ * come — so the wait names the partner, offers an Invite, and lets the
+ * player switch to solo play instead of sitting on a frozen screen.
+ */
+@Composable
+fun WaitingActions(
+    roomCode: String,
+    title: String,
+    lang: GameLangState,
+    onPlayAlone: () -> Unit,
+) {
+    val context = LocalContext.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = { shareGameInvite(context, roomCode, title, lang) },
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(lang.text("Invite partner", "সঙ্গীকে ডাকো"), color = Color.White)
+        }
+        Button(
+            onClick = onPlayAlone,
+            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(lang.text("Play alone instead", "একা খেলো"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 /**

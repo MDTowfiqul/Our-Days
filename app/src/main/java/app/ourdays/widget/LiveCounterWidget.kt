@@ -40,11 +40,12 @@ import java.time.LocalDateTime
 class LiveCounterWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Exact
+    override val stateDefinition = androidx.glance.state.PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val settings = LoveRepository(context).current().forWidget()
         val now = LocalDateTime.now()
-        provideContent { LiveCounterContent(settings, now) }
+        provideContent { LiveCounterContent(effectiveWidgetSettings(settings), now) }
     }
 }
 
@@ -62,8 +63,15 @@ private fun LiveCounterContent(settings: LoveSettings, now: LocalDateTime) {
     val room = size.width.value - 36f
 
     R3Card(WidgetActions.openApp(Shortcuts.ACTION_LIVE)) {
-        val title = context.getString(R.string.tab_live)
-        R3Text(fitLine(context, title, heading, 13f, R3_SOFT, room), title)
+        // Round 4: with 2+ relationships the top row is the connection
+        // switcher (tap cycles) instead of the title — the 1-row widget
+        // has no room for both.
+        if (settings.relationships.size > 1) {
+            R3Switcher(settings, "live")
+        } else {
+            val title = context.getString(R.string.tab_live)
+            R3Text(fitLine(context, title, heading, 13f, R3_SOFT, room), title)
+        }
         Spacer(GlanceModifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             val number = fitLine(context, formatNumber(days), heading, 28f, R3_WHITE, room, weight = 700, tight = true)

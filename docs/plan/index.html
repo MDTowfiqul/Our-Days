@@ -42,6 +42,7 @@
   }
   .yes { background: #FF4D8D; color: #fff; box-shadow: 0 8px 24px rgba(255, 77, 141, .45); }
   .no { background: #E5484D; color: #fff; position: relative; transition: transform .18s ease; }
+  .gold { background: #FFB703; color: #1a1a1a; box-shadow: 0 8px 24px rgba(255, 183, 3, .35); }
   .summary { text-align: left; margin-top: 20px; }
   .summary h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: #F5C86B; margin: 0 0 12px; text-align: center; }
   .row { display: flex; gap: 12px; padding: 10px 4px; border-top: 1px solid rgba(255, 255, 255, .12); font-size: 17px; }
@@ -59,10 +60,46 @@
     20% { opacity: 1; }
     100% { opacity: 0; transform: translateY(-120px) scale(1.2); }
   }
+  /* Partner-picks mode: unlock hints, pickers, share-back */
+  .hints { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+  .hintBtn {
+    background: rgba(255, 255, 255, .1); color: #fff;
+    border: 1px solid rgba(255, 255, 255, .2);
+    font-size: 16px; padding: 12px 20px; border-radius: 16px;
+  }
+  .hintBtn.revealed { background: rgba(255, 183, 3, .18); border-color: rgba(255, 183, 3, .6); }
+  .pick { text-align: left; margin-top: 20px; }
+  .pick h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: #F5C86B; margin: 20px 0 8px; text-align: center; }
+  .pick label { display: block; font-size: 15px; color: rgba(255, 255, 255, .65); margin: 16px 0 6px; }
+  .pick input {
+    width: 100%; font: inherit; font-size: 17px; color: #fff;
+    background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 14px; padding: 12px 14px; color-scheme: dark;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip {
+    background: rgba(255, 255, 255, .1); color: #fff;
+    border: 1px solid rgba(255, 255, 255, .25);
+    font-size: 15px; padding: 9px 16px; border-radius: 999px;
+  }
+  .chip.sel { background: #FF4D8D; border-color: #FF4D8D; }
+  .pick .buttons { margin-top: 24px; }
+  .note { margin-top: 16px; font-size: 15px; color: rgba(255, 255, 255, .65); }
+  .shareRow { margin-top: 24px; }
 </style>
 </head>
 <body>
 <main class="card" id="card">
+  <div id="locked" class="hidden">
+    <div class="hearts">🎁</div>
+    <p class="for" id="lockedFor"></p>
+    <h1>A surprise box for you!</h1>
+    <p class="msg hidden" id="lockedMsg"></p>
+    <div class="hints" id="hints"></div>
+    <div class="buttons">
+      <button class="yes" id="openBoxBtn" type="button">Open the box 🎁</button>
+    </div>
+  </div>
   <div id="ask">
     <div class="hearts">💗</div>
     <p class="for" id="forLine"></p>
@@ -73,6 +110,34 @@
       <button class="no" id="noBtn" type="button">No</button>
     </div>
   </div>
+  <div id="pick" class="hidden">
+    <div class="hearts">💗</div>
+    <h1 id="pickTitle"></h1>
+    <div class="pick">
+      <h2>Your choice</h2>
+      <label for="pickDate">Pick a date</label>
+      <input type="date" id="pickDate">
+      <div id="timeWrap">
+        <label for="pickTime">Pick a time</label>
+        <input type="time" id="pickTime">
+      </div>
+      <div id="foodWrap">
+        <label>Pick the food</label>
+        <div class="chips" id="foodChips"></div>
+        <label for="pickMenu">Or write your own</label>
+        <input type="text" id="pickMenu" placeholder="e.g. Kacchi from Sultan's Dine">
+      </div>
+      <div id="placeWrap" class="hidden">
+        <label for="pickPlace">Pick a place</label>
+        <input type="text" id="pickPlace" placeholder="Where shall we go?">
+        <div class="chips" id="placeChips"></div>
+      </div>
+      <div class="buttons">
+        <button class="yes" id="saveChoiceBtn" type="button">Save my choice 💖</button>
+      </div>
+      <p class="note hidden" id="pickNote"></p>
+    </div>
+  </div>
   <div id="plan" class="hidden">
     <div class="hearts">🎉💗</div>
     <h1 id="yay"></h1>
@@ -80,6 +145,12 @@
       <h2>Our plan</h2>
       <div id="rows"></div>
       <p class="msg hidden" id="msgLine"></p>
+    </div>
+    <div class="shareRow hidden" id="shareRow">
+      <div class="buttons">
+        <button class="gold" id="shareBackBtn" type="button">Share my choice 💌</button>
+      </div>
+      <p class="note hidden" id="shareNote">Copied — paste it to them! 💌</p>
     </div>
   </div>
   <div id="oops" class="hidden">
@@ -103,40 +174,51 @@
   var menu = param("menu");
   var dest = param("dest");
   var msg = param("msg");
+  var hints = [param("hint1"), param("hint2"), param("hint3")].filter(function (h) { return h !== ""; });
 
+  var locked = document.getElementById("locked");
   var ask = document.getElementById("ask");
+  var pick = document.getElementById("pick");
   var plan = document.getElementById("plan");
   var oops = document.getElementById("oops");
 
   function show(el) { el.classList.remove("hidden"); }
   function hide(el) { el.classList.add("hidden"); }
 
-  // A plan needs at least a kind, who it is for, and a date.
-  if ((kind !== "date" && kind !== "trip") || !names || !dateRaw) {
-    hide(ask); hide(plan); show(oops);
+  // A plan needs at least a kind and who it is for. The date is optional:
+  // without a date the partner picks it here (partner-picks mode).
+  if ((kind !== "date" && kind !== "trip") || !names) {
+    hide(ask); hide(plan); hide(locked); hide(pick); show(oops);
     return;
   }
 
-  var date = new Date(dateRaw + "T00:00:00");
-  if (isNaN(date.getTime())) {
-    hide(ask); hide(plan); show(oops);
-    return;
-  }
-  var dateText = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  var timeText = "";
-  if (timeRaw) {
-    var parts = timeRaw.split(":");
-    var h = parseInt(parts[0], 10), m = parseInt(parts[1] || "0", 10);
-    if (!isNaN(h)) {
-      var ampm = h >= 12 ? "PM" : "AM";
-      var h12 = h % 12; if (h12 === 0) h12 = 12;
-      timeText = h12 + ":" + String(m).padStart(2, "0") + " " + ampm;
+  var partnerMode = !dateRaw;
+  var dateText = "", timeText = "";
+  if (!partnerMode) {
+    var date = new Date(dateRaw + "T00:00:00");
+    if (isNaN(date.getTime())) {
+      hide(ask); hide(plan); hide(locked); hide(pick); show(oops);
+      return;
     }
+    dateText = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    timeText = formatTime(timeRaw);
+  }
+
+  function formatTime(raw) {
+    if (!raw) return "";
+    var parts = raw.split(":");
+    var h = parseInt(parts[0], 10), m = parseInt(parts[1] || "0", 10);
+    if (isNaN(h)) return "";
+    var ampm = h >= 12 ? "PM" : "AM";
+    var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return h12 + ":" + String(m).padStart(2, "0") + " " + ampm;
   }
 
   document.getElementById("forLine").textContent = "A plan for " + names;
   document.getElementById("question").textContent =
-    kind === "date" ? "Will you go on a date with me? \u{1F339}" : "Will you pack your bags and go on a trip with me? \u{1F5FA}\uFE0F";
+    partnerMode
+      ? (kind === "date" ? "Will you open the surprise box? \u{1F381}" : "Will you open the surprise box? \u{1F381}")
+      : (kind === "date" ? "Will you go on a date with me? \u{1F339}" : "Will you pack your bags and go on a trip with me? \u{1F5FA}\uFE0F");
 
   var pleading = [
     "Did you tap No by mistake? \u{1F914}",
@@ -175,21 +257,7 @@
     return r;
   }
 
-  document.getElementById("yesBtn").addEventListener("click", function () {
-    hide(ask); show(plan);
-    document.getElementById("yay").textContent =
-      kind === "date" ? "Yay! It's a date! \u{1F339}" : "Yay! Pack your bags! \u{1F5FA}\uFE0F";
-    var rows = document.getElementById("rows");
-    rows.appendChild(row("With", names));
-    rows.appendChild(row("Date", dateText));
-    if (timeText) rows.appendChild(row("Time", timeText));
-    if (kind === "date" && menu) rows.appendChild(row("Menu", menu));
-    if (kind === "trip" && dest) rows.appendChild(row("Where", dest));
-    if (msg) {
-      var m = document.getElementById("msgLine");
-      m.textContent = "\u201C" + msg + "\u201D";
-      m.classList.remove("hidden");
-    }
+  function hearts() {
     var card = document.getElementById("card");
     ["\u{1F495}", "\u{1F49E}", "\u{1F970}", "\u2728", "\u{1F339}"].forEach(function (ch, i) {
       var s = document.createElement("span");
@@ -199,6 +267,144 @@
       s.style.animationDelay = (i * 0.25) + "s";
       card.appendChild(s);
     });
+  }
+
+  function showPlan(rows, yayText) {
+    hide(ask); hide(pick); hide(locked); show(plan);
+    document.getElementById("yay").textContent = yayText;
+    var rowsEl = document.getElementById("rows");
+    rowsEl.innerHTML = "";
+    rows.forEach(function (r) { rowsEl.appendChild(row(r[0], r[1])); });
+    if (msg) {
+      var m = document.getElementById("msgLine");
+      m.textContent = "\u201C" + msg + "\u201D";
+      m.classList.remove("hidden");
+    }
+    hearts();
+  }
+
+  function senderRows() {
+    var rows = [["With", names], ["Date", dateText]];
+    if (timeText) rows.push(["Time", timeText]);
+    if (kind === "date" && menu) rows.push(["Menu", menu]);
+    if (kind === "trip" && dest) rows.push(["Where", dest]);
+    return rows;
+  }
+
+  // Partner-picks mode: the box starts locked — reveal the hints first,
+  // then the dodging-No question, then the partner picks date/time/food
+  // (or place/date) and shares the choice back.
+  if (partnerMode) {
+    document.getElementById("lockedFor").textContent = "A plan for " + names;
+    if (msg) {
+      var lm = document.getElementById("lockedMsg");
+      lm.textContent = "\u201C" + msg + "\u201D";
+      lm.classList.remove("hidden");
+    }
+    var hintsEl = document.getElementById("hints");
+    hints.forEach(function (hint, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "hintBtn";
+      b.textContent = "Hint " + (i + 1) + " 🔒";
+      b.addEventListener("click", function () {
+        b.textContent = "Hint " + (i + 1) + ": " + hint;
+        b.classList.add("revealed");
+        b.disabled = true;
+      });
+      hintsEl.appendChild(b);
+    });
+    hide(ask); show(locked);
+    document.getElementById("openBoxBtn").addEventListener("click", function () {
+      hide(locked); show(ask);
+    });
+  }
+
+  // Pickers (partner-picks mode only).
+  var foods = ["Kacchi", "Biryani", "Pizza", "Burger", "Fuchka"];
+  var places = ["Cox's Bazar", "Sajek", "Bandarban", "Sylhet", "Saint Martin's", "Sundarbans"];
+  var pickedFood = "", pickedPlace = "";
+  function chipRow(el, items, onPick) {
+    items.forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = item;
+      b.addEventListener("click", function () {
+        var selected = b.classList.contains("sel");
+        Array.prototype.forEach.call(el.children, function (c) { c.classList.remove("sel"); });
+        if (!selected) { b.classList.add("sel"); onPick(item); }
+        else { onPick(""); }
+      });
+      el.appendChild(b);
+    });
+  }
+  if (partnerMode) {
+    var dateInput = document.getElementById("pickDate");
+    dateInput.min = new Date().toISOString().slice(0, 10);
+    document.getElementById("pickTitle").textContent =
+      kind === "date" ? "Now pick our date! \u{1F339}" : "Now plan our trip! \u{1F5FA}\uFE0F";
+    if (kind === "date") {
+      chipRow(document.getElementById("foodChips"), foods, function (v) { pickedFood = v; });
+    } else {
+      hide(document.getElementById("timeWrap"));
+      hide(document.getElementById("foodWrap"));
+      show(document.getElementById("placeWrap"));
+      chipRow(document.getElementById("placeChips"), places, function (v) {
+        pickedPlace = v;
+        document.getElementById("pickPlace").value = v;
+      });
+    }
+    document.getElementById("saveChoiceBtn").addEventListener("click", function () {
+      var d = dateInput.value;
+      var note = document.getElementById("pickNote");
+      if (!d) {
+        note.textContent = "Pick a date first 💗";
+        note.classList.remove("hidden");
+        return;
+      }
+      var pickedDate = new Date(d + "T00:00:00");
+      var pickedDateText = pickedDate.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      var pickedTimeText = formatTime(document.getElementById("pickTime").value);
+      var pickedMenu = pickedFood || document.getElementById("pickMenu").value.trim();
+      var pickedWhere = pickedPlace || document.getElementById("pickPlace").value.trim();
+      if (kind === "trip" && !pickedWhere) {
+        note.textContent = "Pick a place first 💗";
+        note.classList.remove("hidden");
+        return;
+      }
+      var rows = [["With", names], ["Date", pickedDateText]];
+      if (kind === "date") {
+        if (pickedTimeText) rows.push(["Time", pickedTimeText]);
+        if (pickedMenu) rows.push(["Menu", pickedMenu]);
+      } else {
+        rows.push(["Where", pickedWhere]);
+      }
+      showPlan(rows, kind === "date" ? "Yay! It's a date! \u{1F339}" : "Yay! Pack your bags! \u{1F5FA}\uFE0F");
+      // Share my choice back to the sender.
+      var shareText = kind === "date"
+        ? "I choose: " + pickedDateText + (pickedTimeText ? ", " + pickedTimeText : "") + (pickedMenu ? ", " + pickedMenu : "") + " — for our date! \u{1F339}"
+        : "I choose: " + pickedWhere + ", " + pickedDateText + " — let's pack our bags! \u{1F5FA}\uFE0F";
+      show(document.getElementById("shareRow"));
+      document.getElementById("shareBackBtn").addEventListener("click", function () {
+        if (navigator.share) {
+          navigator.share({ text: shareText }).catch(function () {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(shareText).then(function () {
+            document.getElementById("shareNote").classList.remove("hidden");
+          });
+        }
+      });
+    });
+  }
+
+  document.getElementById("yesBtn").addEventListener("click", function () {
+    if (partnerMode) {
+      hide(ask); show(pick);
+      hearts();
+      return;
+    }
+    showPlan(senderRows(), kind === "date" ? "Yay! It's a date! \u{1F339}" : "Yay! Pack your bags! \u{1F5FA}\uFE0F");
   });
 })();
 </script>

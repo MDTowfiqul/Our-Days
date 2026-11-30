@@ -1,10 +1,15 @@
 package app.ourdays.ui.games
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ourdays.data.GameQuestions
+import app.ourdays.data.GameSync
 import app.ourdays.data.optStringOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -124,6 +130,10 @@ private fun SyncPickGame(
     val lang = rememberGameLang()
     var joinState by remember { mutableStateOf(JoinState.LOADING) }
     var node by remember { mutableStateOf<JSONObject?>(null) }
+    // Solo mode (round 4): play alone on this phone, no partner needed.
+    var solo by remember { mutableStateOf(false) }
+    var soloRound by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    var modeChosen by remember { mutableStateOf(false) }
 
     LaunchedEffect(roomCode) {
         if (!sync.ensureAuth()) {
@@ -142,7 +152,7 @@ private fun SyncPickGame(
         }
     }
 
-    val round = node?.optInt("round", 1) ?: 1
+    val round = if (solo) soloRound else node?.optInt("round", 1) ?: 1
 
     when (joinState) {
         JoinState.LOADING -> GameScaffold(title, "", lang, onBack) {
@@ -155,14 +165,65 @@ private fun SyncPickGame(
             GameMessage(stringResource(R.string.game_room_full), onBack)
         }
         JoinState.JOINED -> {
-            if (round > rounds) {
-                val score = countPickMatches(node)
+            if (!modeChosen) {
+                GameScaffold(title, "", lang, onBack) {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            lang.text("Play together or alone?", "একসাথে নাকি একা খেলবে?"),
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            lang.text(
+                                "Together needs your partner in the same room. Alone plays right here, on this phone.",
+                                "একসাথে খেলতে সঙ্গীকে একই রুমে থাকতে হবে। একা খেললে এই ফোনেই খেলা যাবে।",
+                            ),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+                        )
+                        Button(
+                            onClick = { modeChosen = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(lang.text("Play together", "একসাথে খেলো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { solo = true; modeChosen = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(lang.text("Play alone", "একা খেলো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
+            } else if (round > rounds) {
+                val score = if (solo) 0 to 0 else countPickMatches(node)
                 GameScaffold(title, "", lang, onBack) {
                     GameDoneScreen(
-                        scoreText = doneText(score.first, score.second),
+                        scoreText = if (solo) {
+                            lang.text(
+                                "You played all $rounds rounds!",
+                                "তুমি সব $rounds রাউন্ড খেলেছ!",
+                            )
+                        } else {
+                            doneText(score.first, score.second)
+                        },
                         onPlayAgain = {
-                            scope.launch {
-                                sync.putNode(roomCode, nodeName, JSONObject().put("round", 1).toString())
+                            if (solo) {
+                                soloRound = 1
+                            } else {
+                                scope.launch {
+                                    sync.putNode(roomCode, nodeName, JSONObject().put("round", 1).toString())
+                                }
                             }
                         },
                         onBack = onBack,
@@ -174,6 +235,7 @@ private fun SyncPickGame(
                 val textB = pair?.second ?: optionBText
                 val prompt = promptForRound(round)
                 SyncPickRound(
+                    sync = sync,
                     roomCode = roomCode,
                     nodeName = nodeName,
                     title = title,
@@ -186,9 +248,14 @@ private fun SyncPickGame(
                     valueA = optionAValue,
                     valueB = optionBValue,
                     displayFor = { value -> displayFor(value, round) },
-                    node = node,
+                    node = if (solo) null else node,
                     lang = lang,
                     onBack = onBack,
+                    solo = solo,
+                    onSoloNext = { soloRound++ },
+                    // Round 5: waiting for a partner who never comes must
+                    // not be a dead end — switch to solo on this round.
+                    onPlayAlone = { soloRound = round; solo = true },
                 )
             }
         }
@@ -206,7 +273,8 @@ private fun countPickMatches(node: JSONObject?): Pair<Int, Int> {
         val answers = node.optJSONObject(key)?.optJSONObject("answers") ?: continue
         val values = mutableListOf<String>()
         val uids = answers.keys()
-        while (uids.hasNext()) values.add(answers.optString(uids.next()))
+        // The literal "null" key is a stale write from the old bug — never a player.
+        while (uids.hasNext()) { val u = uids.next(); if (u != "null") values.add(answers.optString(u)) }
         if (values.size >= 2) {
             played++
             if (values[0] == values[1]) matches++
@@ -217,6 +285,8 @@ private fun countPickMatches(node: JSONObject?): Pair<Int, Int> {
 
 @Composable
 private fun SyncPickRound(
+    /** Round 5: the parent's already-authenticated sync — see WouldYouRatherPlay. */
+    sync: GameSync,
     roomCode: String,
     nodeName: String,
     title: String,
@@ -232,29 +302,34 @@ private fun SyncPickRound(
     node: JSONObject?,
     lang: GameLangState,
     onBack: () -> Unit,
+    solo: Boolean = false,
+    onSoloNext: () -> Unit = {},
+    onPlayAlone: () -> Unit = {},
 ) {
-    val sync = rememberGameSync()
     val scope = rememberCoroutineScope()
     var pickSent by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf(false) }
+    // Solo mode: the pick stays on this phone and reveals at once.
+    var soloPick by remember(round) { mutableStateOf<String?>(null) }
     LaunchedEffect(round) { pickSent = false }
 
     // Picks come ONLY from the polled RTDB node — never from local tap state.
+    // (Solo mode is the exception: there is no partner, so the local pick
+    // is the whole game.)
     val answers = node?.optJSONObject(round.toString())?.optJSONObject("answers")
     val myUid = sync.uid
-    val myPick: String? = if (myUid != null) answers?.optStringOrNull(myUid) else null
-    var theirPick: String? = null
-    if (answers != null) {
-        val uids = answers.keys()
-        while (uids.hasNext()) {
-            val u = uids.next()
-            if (u != myUid) theirPick = answers.optStringOrNull(u)
-        }
-    }
+    val myPick: String? = if (solo) soloPick else if (myUid != null) answers?.optStringOrNull(myUid) else null
+    val theirPick: String? = if (solo) null else theirPickFromAnswers(answers, myUid)
     // THE render gate: nothing of the partner's pick is shown until both exist.
-    val revealed = myPick != null && theirPick != null
-    val picksA = (if (myPick == valueA) 1 else 0) + (if (theirPick == valueA) 1 else 0)
-    val pctA = if (revealed) picksA * 50 else null
-    val pctB = if (revealed) (2 - picksA) * 50 else null
+    // Solo: the reveal happens on my own pick.
+    val revealed = if (solo) myPick != null else myPick != null && theirPick != null
+    val picksA = if (solo) {
+        if (myPick == valueA) 1 else 0
+    } else {
+        (if (myPick == valueA) 1 else 0) + (if (theirPick == valueA) 1 else 0)
+    }
+    val pctA = if (revealed) (if (solo) picksA * 100 else picksA * 50) else null
+    val pctB = if (revealed) (if (solo) (1 - picksA) * 100 else (2 - picksA) * 50) else null
 
     GameScaffold(
         title,
@@ -293,14 +368,23 @@ private fun SyncPickRound(
                 text = textA,
                 gradient = OptionGradientA,
                 letter = "A",
-                enabled = myPick == null && !pickSent,
+                enabled = if (solo) soloPick == null else myPick == null && !pickSent,
                 revealed = revealed,
                 isMyPick = myPick == valueA,
                 pickPercent = pctA,
                 onClick = {
-                    pickSent = true
-                    scope.launch {
-                        sync.putNode(roomCode, "$nodeName/$round/answers/$myUid", "\"$valueA\"")
+                    if (solo) {
+                        soloPick = valueA
+                    } else if (myUid == null) {
+                        // No uid yet — never write under the literal key "null".
+                        sendError = true
+                    } else {
+                        pickSent = true
+                        sendError = false
+                        scope.launch {
+                            val ok = sync.putNode(roomCode, "$nodeName/$round/answers/$myUid", "\"$valueA\"")
+                            if (!ok) { pickSent = false; sendError = true }
+                        }
                     }
                 },
             )
@@ -314,21 +398,52 @@ private fun SyncPickRound(
                 text = textB,
                 gradient = OptionGradientB,
                 letter = "B",
-                enabled = myPick == null && !pickSent,
+                enabled = if (solo) soloPick == null else myPick == null && !pickSent,
                 revealed = revealed,
                 isMyPick = myPick == valueB,
                 pickPercent = pctB,
                 onClick = {
-                    pickSent = true
-                    scope.launch {
-                        sync.putNode(roomCode, "$nodeName/$round/answers/$myUid", "\"$valueB\"")
+                    if (solo) {
+                        soloPick = valueB
+                    } else if (myUid == null) {
+                        sendError = true
+                    } else {
+                        pickSent = true
+                        sendError = false
+                        scope.launch {
+                            val ok = sync.putNode(roomCode, "$nodeName/$round/answers/$myUid", "\"$valueB\"")
+                            if (!ok) { pickSent = false; sendError = true }
+                        }
                     }
                 },
             )
-            if (myPick != null && !revealed) {
+            if (sendError) SendErrorLine(lang)
+            if (myPick != null && !revealed && !solo) {
                 WaitingLine(lang.text("You answered — waiting for your partner…", "তুমি উত্তর দিয়েছ — সঙ্গীর উত্তরের অপেক্ষায়…"))
+                WaitingActions(roomCode, title, lang, onPlayAlone)
             }
-            if (revealed) {
+            if (revealed && solo) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "${lang.text("You picked: ", "তুমি বেছে নিয়েছ: ")}${displayFor(myPick!!)}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 17.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 20.dp),
+                    )
+                    Button(
+                        onClick = onSoloNext,
+                        colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                        modifier = Modifier.padding(top = 20.dp),
+                    ) {
+                        Text(lang.text("Next →", "পরেরটি →"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (revealed && !solo) {
                 RevealBlock(
                     match = myPick == theirPick,
                     lang = lang,
@@ -339,7 +454,8 @@ private fun SyncPickRound(
                     votesText = stringResource(R.string.game_votes_two),
                     onNext = {
                         scope.launch {
-                            sync.putNode(roomCode, "$nodeName/round", (round + 1).toString())
+                            val ok = sync.putNode(roomCode, "$nodeName/round", (round + 1).toString())
+                            if (!ok) sendError = true
                         }
                     },
                 )

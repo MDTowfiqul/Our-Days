@@ -16,14 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -53,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.ourdays.data.GameSync
 import app.ourdays.data.optLongOrNull
 import app.ourdays.data.optStringOrNull
 import app.ourdays.data.serverNowMs
@@ -117,19 +116,22 @@ fun WatchScreen(roomCode: String, onBack: () -> Unit) {
         JoinState.FULL -> GameScaffold(
             stringResource(R.string.game_watch), "", lang, onBack,
         ) { GameMessage(stringResource(R.string.game_room_full), onBack) }
-        JoinState.JOINED -> WatchBody(roomCode, node, offsetMs, lang, onBack)
+        JoinState.JOINED -> WatchBody(sync, roomCode, node, offsetMs, lang, onBack)
     }
 }
 
 @Composable
 private fun WatchBody(
+    /** Round 5: the parent's already-authenticated sync (a second GameSync
+     * here never authenticated, so its uid was null and the "by" field was
+     * always "" — the remote-play echo guard never matched). */
+    sync: GameSync,
     roomCode: String,
     node: JSONObject?,
     offsetMs: Long,
     lang: GameLangState,
     onBack: () -> Unit,
 ) {
-    val sync = rememberGameSync()
     val scope = rememberCoroutineScope()
     var link by remember { mutableStateOf("") }
     var linkError by remember { mutableStateOf(false) }
@@ -139,9 +141,12 @@ private fun WatchBody(
     var playerState by remember { mutableIntStateOf(-1) }
     var currentTime by remember { mutableFloatStateOf(0f) }
     var duration by remember { mutableFloatStateOf(0f) }
-    var volume by remember { mutableFloatStateOf(100f) }
-    var speed by remember { mutableFloatStateOf(1f) }
     var mini by remember { mutableStateOf(false) }
+    // Round 4: the player sometimes never reports ready (slow or blocked
+    // IFrame API) — after 10 s the screen says so and offers a retry,
+    // instead of a black player whose Play button silently does nothing.
+    var playerNotReady by remember { mutableStateOf(false) }
+    var webViewKey by remember { mutableStateOf(0) }
     var seeking by remember { mutableStateOf(false) }
     var seekPreview by remember { mutableFloatStateOf(0f) }
     var applyingRemote by remember { mutableStateOf(false) }
@@ -152,6 +157,7 @@ private fun WatchBody(
 
     val remoteVideo = node?.optStringOrNull("videoId") ?: ""
     val myUid = sync.uid
+    val videoId = currentVideo.ifBlank { remoteVideo }
 
     fun js(code: String, onResult: ((String?) -> Unit)? = null) {
         webViewRef[0]?.evaluateJavascript(code, onResult)
@@ -189,6 +195,9 @@ private fun WatchBody(
             if (playerReady) {
                 applyingRemote = true
                 js("loadVideo('$videoId', ${watch.optLongOrNull("positionSec") ?: 0})") {
+                    // loadVideoById alone does not always start playback —
+                    // say so explicitly when the room is playing.
+                    if (watch.optStringOrNull("state") == "playing") js("playVideo()")
                     applyingRemote = false
                 }
             }
@@ -226,6 +235,16 @@ private fun WatchBody(
             if (ticks % 10 == 0) writeSync("playing", currentTime)
             delay(1000L)
         }
+    }
+
+    // Player-ready watchdog (round 4): if the IFrame player never reports
+    // ready within 10 s of a video being expected, say so instead of
+    // silently showing a black player whose Play button does nothing.
+    LaunchedEffect(videoId, webViewKey) {
+        if (videoId.isEmpty()) return@LaunchedEffect
+        playerNotReady = false
+        delay(10_000L)
+        if (!playerReady) playerNotReady = true
     }
 
     // JS bridge: the IFrame player reports state changes here.
@@ -318,14 +337,19 @@ private fun WatchBody(
                                     "watch",
                                     JSONObject()
                                         .put("videoId", id)
-                                        .put("state", "paused")
+                                        .put("state", "playing")
                                         .put("positionSec", 0)
                                         .put("updatedAt", JSONObject().put(".sv", "timestamp"))
                                         .put("by", myUid ?: "")
                                         .toString(),
                                 )
                             }
-                            if (playerReady) js("loadVideo('$id', 0)")
+                            if (playerReady) {
+                                // Round 4: loading alone does not always
+                                // start playback — say play out loud.
+                                js("loadVideo('$id', 0)")
+                                js("playVideo()")
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = GamePink),
                         modifier = Modifier
@@ -360,7 +384,31 @@ private fun WatchBody(
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
-                    // Native controls.
+                    if (playerNotReady) {
+                        Text(
+                            stringResource(R.string.watch_load_error),
+                            color = Color(0xFFFF8A8A),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        Button(
+                            onClick = {
+                                playerNotReady = false
+                                loadError = false
+                                playerReady = false
+                                playerState = -1
+                                webViewKey++
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                            modifier = Modifier.padding(top = 12.dp),
+                        ) {
+                            Text(stringResource(R.string.game_retry), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    // Native controls: play/pause + seek only. Volume and
+                    // speed live in the YouTube player and on the phone
+                    // already, so the outside buttons are gone (round 4).
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -368,6 +416,9 @@ private fun WatchBody(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = {
+                            // Gated on ready: before the player reports
+                            // ready the tap used to silently do nothing.
+                            if (!playerReady) return@IconButton
                             if (playerState == 1) js("pauseVideo()") else js("playVideo()")
                         }) {
                             Icon(
@@ -406,44 +457,6 @@ private fun WatchBody(
                             color = Color.White,
                             fontSize = 13.sp,
                         )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = Color.White)
-                        Slider(
-                            value = volume,
-                            onValueChange = {
-                                volume = it
-                                js("setVolume(${it.toInt()})")
-                            },
-                            valueRange = 0f..100f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                            ),
-                            modifier = Modifier.width(120.dp),
-                        )
-                        TextButton(onClick = {
-                            val next = when (speed) {
-                                1f -> 1.25f
-                                1.25f -> 1.5f
-                                1.5f -> 2f
-                                else -> 1f
-                            }
-                            speed = next
-                            js("setRate($next)")
-                        }) {
-                            Text(
-                                "${when (speed) { 1f -> "1"; 1.25f -> "1.25"; 1.5f -> "1.5"; else -> "2" }}×",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
                         IconButton(onClick = { mini = !mini }) {
                             Icon(
                                 if (mini) Icons.Rounded.OpenInFull else Icons.Rounded.CloseFullscreen,
@@ -465,7 +478,6 @@ private fun WatchBody(
             // The video surface itself: ONE WebView, kept in a single slot so
             // minimising never recreates it. Only its size/position changes.
             if (remoteVideo.isNotEmpty() || currentVideo.isNotEmpty()) {
-                val videoId = currentVideo.ifBlank { remoteVideo }
                 Box(
                     Modifier
                         .then(
@@ -484,32 +496,44 @@ private fun WatchBody(
                         .clip(RoundedCornerShape(if (mini) 12.dp else 0.dp))
                         .background(Color.Black),
                 ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                // The partner's Play must start playback here.
-                                settings.mediaPlaybackRequiresUserGesture = false
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView?,
-                                        request: android.webkit.WebResourceRequest?,
-                                    ): Boolean = true // no navigation out of the player
+                    // Round 4: keyed so Retry rebuilds the player from
+                    // scratch (a stuck IFrame API never recovers in place).
+                    androidx.compose.runtime.key(webViewKey) {
+                        AndroidView(
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    // The partner's Play must start playback here.
+                                    settings.mediaPlaybackRequiresUserGesture = false
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView?,
+                                            request: android.webkit.WebResourceRequest?,
+                                        ): Boolean {
+                                            // Round 5: this used to return true for EVERY
+                                            // request — including the <iframe> the
+                                            // YouTube IFrame API creates, so the player
+                                            // never loaded and onReady never fired. Only
+                                            // main-frame navigations are blocked now;
+                                            // subframe (iframe) loads go through.
+                                            return request?.isForMainFrame ?: true
+                                        }
+                                    }
+                                    addJavascriptInterface(bridge, "Android")
+                                    loadDataWithBaseURL(
+                                        "https://www.youtube.com",
+                                        YOUTUBE_PLAYER_HTML,
+                                        "text/html",
+                                        "utf-8",
+                                        null,
+                                    )
+                                    webViewRef[0] = this
                                 }
-                                addJavascriptInterface(bridge, "Android")
-                                loadDataWithBaseURL(
-                                    "https://www.youtube.com",
-                                    YOUTUBE_PLAYER_HTML,
-                                    "text/html",
-                                    "utf-8",
-                                    null,
-                                )
-                                webViewRef[0] = this
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     if (mini) {
                         Row(
                             Modifier
@@ -520,6 +544,7 @@ private fun WatchBody(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(onClick = {
+                                if (!playerReady) return@IconButton
                                 if (playerState == 1) js("pauseVideo()") else js("playVideo()")
                             }) {
                                 Icon(
@@ -545,10 +570,13 @@ private fun WatchBody(
                         }
                     }
                 }
-                // Load the video once the player reports ready.
+                // Load the video once the player reports ready — and play
+                // it when the room does not say paused (a fresh video, or
+                // the partner's play). A paused room loads without playing.
                 LaunchedEffect(playerReady, videoId) {
                     if (playerReady && videoId.isNotEmpty()) {
                         js("loadVideo('$videoId', ${node?.optLongOrNull("positionSec") ?: 0})")
+                        if (node?.optStringOrNull("state") != "paused") js("playVideo()")
                     }
                 }
             }

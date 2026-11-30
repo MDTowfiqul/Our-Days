@@ -1,13 +1,17 @@
 package app.ourdays.ui.games
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +61,10 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
     var joinState by remember { mutableStateOf(JoinState.LOADING) }
     var node by remember { mutableStateOf<JSONObject?>(null) }
     var players by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Solo mode (round 5): play alone on this phone, no partner needed.
+    var solo by remember { mutableStateOf(false) }
+    var soloRound by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    var modeChosen by remember { mutableStateOf(false) }
 
     LaunchedEffect(roomCode) {
         if (!sync.ensureAuth()) {
@@ -77,7 +85,7 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
     }
 
     val rounds = 10
-    val round = node?.optInt("round", 1) ?: 1
+    val round = if (solo) soloRound else node?.optInt("round", 1) ?: 1
 
     when (joinState) {
         JoinState.LOADING -> GameScaffold(
@@ -90,14 +98,71 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
             stringResource(R.string.game_quiz), "", lang, onBack,
         ) { GameMessage(stringResource(R.string.game_room_full), onBack) }
         JoinState.JOINED -> {
-            if (players.size < 2) {
+            if (!modeChosen) {
+                GameScaffold(stringResource(R.string.game_quiz), "", lang, onBack) {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            lang.text("Play together or alone?", "একসাথে নাকি একা খেলবে?"),
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            lang.text(
+                                "Together needs your partner in the same room. Alone plays right here, on this phone.",
+                                "একসাথে খেলতে সঙ্গীকে একই রুমে থাকতে হবে। একা খেললে এই ফোনেই খেলা যাবে।",
+                            ),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+                        )
+                        Button(
+                            onClick = { modeChosen = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(lang.text("Play together", "একসাথে খেলো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { solo = true; modeChosen = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(lang.text("Play alone", "একা খেলো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
+            } else if (solo && soloRound > rounds) {
+                GameScaffold(stringResource(R.string.game_quiz), "", lang, onBack) {
+                    GameDoneScreen(
+                        scoreText = lang.text(
+                            "You answered all $rounds questions!",
+                            "তুমি সব ${rounds}টি প্রশ্নের উত্তর দিয়েছ!",
+                        ),
+                        onPlayAgain = { soloRound = 1 },
+                        onBack = onBack,
+                    )
+                }
+            } else if (!solo && players.size < 2) {
                 GameScaffold(
                     stringResource(R.string.game_quiz),
                     "",
                     lang,
                     onBack,
                 ) {
-                    GameLoading(lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"))
+                    GameWaitingForPartner(
+                        roomCode,
+                        stringResource(R.string.game_quiz),
+                        lang,
+                        onBack,
+                        onPlayAlone = { solo = true; modeChosen = true },
+                    )
                 }
             } else if (round > rounds) {
                 val pts = quizScores(node, players)
@@ -123,15 +188,20 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                 }
             } else {
                 val question = GameQuestions.quizQuestions[round - 1]
-                val aboutUid = players[(round - 1) % 2]
-                val iAmAbout = aboutUid == sync.uid
-                val roundNode = node?.optJSONObject(round.toString())
+                // Solo: there is no partner and no node — every round is
+                // just "pick your answer" on this phone.
+                val aboutUid = if (solo) sync.uid else players.getOrNull((round - 1) % 2)
+                val iAmAbout = solo || aboutUid == sync.uid
+                val roundNode = if (solo) null else node?.optJSONObject(round.toString())
                 val answer = roundNode?.optLongOrNull("answer")?.toInt()
                 val guess = roundNode?.optLongOrNull("guess")?.toInt()
+                var soloPick by remember(round) { mutableStateOf<Int?>(null) }
                 // THE render gate: both values must exist before anything is revealed.
-                val revealed = answer != null && guess != null
-                val myPick = if (iAmAbout) answer else guess
+                // Solo: the reveal happens on my own pick.
+                val revealed = if (solo) soloPick != null else answer != null && guess != null
+                val myPick = if (solo) soloPick else if (iAmAbout) answer else guess
                 var pickSent by remember(round) { mutableStateOf(false) }
+                var sendError by remember(round) { mutableStateOf(false) }
                 val dataQ = lang.text(question.enQ, question.bnQ)
                 val options = if (lang.lang == "bn") question.bnOptions else question.enOptions
 
@@ -184,10 +254,16 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                             val border = if (!revealed && isMine) GamePink else Color.Transparent
                             Button(
                                 onClick = {
-                                    pickSent = true
-                                    scope.launch {
-                                        val field = if (iAmAbout) "answer" else "guess"
-                                        sync.putNode(roomCode, "quiz/$round/$field", i.toString())
+                                    if (solo) {
+                                        soloPick = i
+                                    } else {
+                                        pickSent = true
+                                        sendError = false
+                                        scope.launch {
+                                            val field = if (iAmAbout) "answer" else "guess"
+                                            val ok = sync.putNode(roomCode, "quiz/$round/$field", i.toString())
+                                            if (!ok) { pickSent = false; sendError = true }
+                                        }
                                     }
                                 },
                                 enabled = myPick == null && !pickSent,
@@ -211,15 +287,38 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                                 )
                             }
                         }
-                        if (myPick != null && !revealed) {
+                        if (sendError) SendErrorLine(lang)
+                        if (myPick != null && !revealed && !solo) {
                             WaitingLine(
                                 lang.text(
                                     "Waiting for the other answer…",
                                     "অন্য উত্তরের অপেক্ষায়…",
                                 ),
                             )
+                            WaitingActions(roomCode, stringResource(R.string.game_quiz), lang) { solo = true }
                         }
-                        if (revealed) {
+                        if (revealed && solo) {
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    "${lang.text("You picked: ", "তুমি বেছে নিয়েছ: ")}${options[myPick!!]}",
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 17.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = 20.dp),
+                                )
+                                Button(
+                                    onClick = { soloRound++ },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                                    modifier = Modifier.padding(top = 20.dp),
+                                ) {
+                                    Text(lang.text("Next →", "পরেরটি →"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        if (revealed && !solo) {
                             val correct = answer == guess
                             Column(
                                 Modifier.fillMaxWidth(),
@@ -255,7 +354,8 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
                                 Button(
                                     onClick = {
                                         scope.launch {
-                                            sync.putNode(roomCode, "quiz/round", (round + 1).toString())
+                                            val ok = sync.putNode(roomCode, "quiz/round", (round + 1).toString())
+                                            if (!ok) sendError = true
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = GamePink),

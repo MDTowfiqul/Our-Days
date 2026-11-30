@@ -4,8 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,13 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,7 +70,6 @@ import ourdays.app.R
  * The web page writes a plain `true` there and reads it as truthy, so the
  * object shape here interoperates with it.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusScreen(roomCode: String, onBack: () -> Unit) {
     val sync = rememberGameSync()
@@ -77,11 +78,14 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
     var joinState by remember { mutableStateOf(JoinState.LOADING) }
     var focus by remember { mutableStateOf<JSONObject?>(null) }
     var presence by remember { mutableStateOf<JSONObject?>(null) }
+    var readyMap by remember { mutableStateOf<JSONObject?>(null) }
+    var focusLog by remember { mutableStateOf<JSONObject?>(null) }
     var offsetMs by remember { mutableLongStateOf(0L) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var minutes by remember { mutableIntStateOf(25) }
     var giveUpArmed by remember { mutableStateOf(false) }
     var leftSinceMs by remember { mutableStateOf<Long?>(null) }
+    var loggedStart by remember { mutableStateOf<Long?>(null) }
 
     val myUid = sync.uid
 
@@ -111,6 +115,10 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
                 ?: run { focus = null }
             sync.getNode(roomCode, "presence")?.let { presence = it }
                 ?: run { presence = null }
+            sync.getNode(roomCode, "ready")?.let { readyMap = it }
+                ?: run { readyMap = null }
+            sync.getNode(roomCode, "focusLog")?.let { focusLog = it }
+                ?: run { focusLog = null }
             delay(2000L)
         }
     }
@@ -131,12 +139,18 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
         }
     }
 
-    // Remove my presence mark when the screen closes.
+    // Remove my presence mark (and my ready mark) when the screen closes.
+    // A detached scope: the screen's own scope is cancelled on dispose, so
+    // a launch on it never runs — the row used to linger ~50 s and the
+    // partner's tree only withered after staleness + grace (round 4).
     DisposableEffect(roomCode) {
         onDispose {
             val uid = sync.uid
             if (uid != null) {
-                scope.launch { sync.deleteNode(roomCode, "presence/$uid") }
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    sync.deleteNode(roomCode, "presence/$uid")
+                    sync.deleteNode(roomCode, "ready/$uid")
+                }
             }
         }
     }
@@ -162,6 +176,23 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
     val partnerPresent = isPartnerPresent(presence, myUid, nowMs)
     val iAmPresent = isUidPresent(presence, myUid, nowMs)
     val bothPresent = partnerPresent && iAmPresent
+
+    // Ready handshake (round 4): who has tapped Ready, from rooms/<code>/ready.
+    val readyUids: Set<String> = readyMap?.let { map ->
+        val out = mutableSetOf<String>()
+        val keys = map.keys()
+        while (keys.hasNext()) {
+            val uid = keys.next()
+            if (map.optBoolean(uid, false)) out.add(uid)
+        }
+        out
+    } ?: emptySet()
+    val myReady = myUid != null && myUid in readyUids
+    val partnerReady = readyUids.any { it != myUid }
+    val bothReady = myReady && partnerReady
+
+    // Focus record (round 4): minutes + sessions per player, from focusLog.
+    val focusTotals: Map<String, Pair<Int, Int>> = focusLogTotals(focusLog)
 
     val startMs = focus?.optLongOrNull("start")
     val focusMinutes = focus?.optInt("minutes", 25) ?: 25
@@ -200,6 +231,30 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
         }
     }
     val graceLeftSec = leftSinceMs?.let { ((it + 20_000L - nowMs) / 1000).coerceAtLeast(0) }
+
+    // The record only counts a session I actually sat through: track
+    // presence during this session (resets with each new start).
+    var wasPresentDuringSession by remember(startMs) { mutableStateOf(false) }
+    LaunchedEffect(startMs, iAmPresent) {
+        if (startMs != null && iAmPresent) wasPresentDuringSession = true
+    }
+    // Record the finished session once (round 4): minutes under
+    // focusLog/<uid>/<startMs>. A late joiner (session already over on
+    // arrival) never logs it — they were not there for it.
+    LaunchedEffect(startMs, remainingMs <= 0) {
+        if (startMs == null || remainingMs > 0) return@LaunchedEffect
+        if (!wasPresentDuringSession || loggedStart == startMs) return@LaunchedEffect
+        loggedStart = startMs
+        val uid = sync.uid ?: return@LaunchedEffect
+        sync.putNode(
+            roomCode,
+            "focusLog/$uid/$startMs",
+            JSONObject()
+                .put("minutes", focusMinutes)
+                .put("at", JSONObject().put(".sv", "timestamp"))
+                .toString(),
+        )
+    }
 
     when (joinState) {
         JoinState.LOADING -> GameScaffold(
@@ -287,29 +342,70 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                             Text(
-                                lang.text("Choose a focus length", "Choose a focus length"),
+                                lang.text("Choose a focus length", "মনোযোগের সময় বেছে নাও"),
                                 color = Color.White.copy(alpha = 0.72f),
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(top = 20.dp),
                             )
-                            FlowRow(
+                            // Round 4: custom time — slider (5–180 min) plus
+                            // a minutes field, instead of fixed chips.
+                            Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(top = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                listOf(10, 15, 25, 45, 60, 90, 120).forEach { m ->
-                                    FilterChip(
-                                        selected = minutes == m,
-                                        onClick = { minutes = m },
-                                        label = { Text("$m ${lang.text("min", "মিনিট")}") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = GamePink,
-                                            selectedLabelColor = Color.White,
-                                            containerColor = GameSurface2,
-                                            labelColor = Color.White,
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 3.dp),
+                                Slider(
+                                    value = minutes.toFloat(),
+                                    onValueChange = { minutes = it.toInt() },
+                                    valueRange = 5f..180f,
+                                    steps = 34,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = GamePink,
+                                        activeTrackColor = GamePink,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = minutes.toString(),
+                                    onValueChange = { text ->
+                                        text.toIntOrNull()?.let { minutes = it.coerceIn(5, 180) }
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedBorderColor = GamePink,
+                                        unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                        cursorColor = GamePink,
+                                    ),
+                                    modifier = Modifier.width(72.dp).padding(start = 8.dp),
+                                )
+                                Text(
+                                    lang.text("min", "মিনিট"),
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                            // Focus record (round 4): minutes + sessions per player.
+                            if (focusTotals.isNotEmpty()) {
+                                Text(
+                                    lang.text("Focus record", "মনোযোগের রেকর্ড"),
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(top = 20.dp),
+                                )
+                                focusTotals.forEach { (uid, total) ->
+                                    Text(
+                                        (if (uid == myUid) lang.text("You", "তুমি") else lang.text("Partner", "সঙ্গী")) +
+                                            ": ${total.first} ${lang.text("min", "মিনিট")} · ${total.second} " +
+                                            lang.text("sessions", "সেশন"),
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 15.sp,
+                                        modifier = Modifier.padding(top = 4.dp),
                                     )
                                 }
                             }
@@ -322,25 +418,69 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
                                     modifier = Modifier.padding(top = 16.dp),
                                 )
                             }
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        sync.putNode(
-                                            roomCode,
-                                            "focus",
-                                            JSONObject()
-                                                .put("start", JSONObject().put(".sv", "timestamp"))
-                                                .put("minutes", minutes)
-                                                .put("dead", false)
-                                                .toString(),
-                                        )
-                                    }
-                                },
-                                enabled = bothPresent,
-                                colors = ButtonDefaults.buttonColors(containerColor = GamePink),
-                                modifier = Modifier.padding(top = 24.dp),
-                            ) {
-                                Text(lang.text("Plant & focus", "গাছ লাগাও"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            // Ready handshake (round 4): the tree only starts
+                            // when both of you tapped Ready. Until then the
+                            // Plant button stays hidden behind the Ready one.
+                            if (!bothReady) {
+                                Row(
+                                    Modifier.padding(top = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    PresencePill(
+                                        label = if (myReady) lang.text("You · ready", "তুমি · প্রস্তুত") else lang.text("You · not ready", "তুমি · প্রস্তুত নও"),
+                                        present = myReady,
+                                    )
+                                    PresencePill(
+                                        label = if (partnerReady) lang.text("Partner · ready", "সঙ্গী · প্রস্তুত") else lang.text("Partner · not ready", "সঙ্গী · প্রস্তুত নয়"),
+                                        present = partnerReady,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            val uid = myUid ?: return@launch
+                                            sync.putNode(roomCode, "ready/$uid", "true")
+                                        }
+                                    },
+                                    enabled = !myReady,
+                                    colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                                    modifier = Modifier.padding(top = 16.dp),
+                                ) {
+                                    Text(
+                                        if (myReady) lang.text("Ready ✓", "প্রস্তুত ✓") else lang.text("I'm ready", "আমি প্রস্তুত"),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    lang.text("Both ready — plant the tree!", "দুজনেই প্রস্তুত — গাছ লাগাও!"),
+                                    color = Color(0xFFA9E5B0),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = 16.dp),
+                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            sync.putNode(
+                                                roomCode,
+                                                "focus",
+                                                JSONObject()
+                                                    .put("start", JSONObject().put(".sv", "timestamp"))
+                                                    .put("minutes", minutes)
+                                                    .put("dead", false)
+                                                    .toString(),
+                                            )
+                                            sync.deleteNode(roomCode, "ready")
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                                    modifier = Modifier.padding(top = 16.dp),
+                                ) {
+                                    Text(lang.text("Plant & focus", "গাছ লাগাও"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                         dead -> {
@@ -361,7 +501,10 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
                             )
                             Button(
                                 onClick = {
-                                    scope.launch { sync.deleteNode(roomCode, "focus") }
+                                    scope.launch {
+                                        sync.deleteNode(roomCode, "focus")
+                                        sync.deleteNode(roomCode, "ready")
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = GamePink),
                                 modifier = Modifier.padding(top = 24.dp),
@@ -380,7 +523,10 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
                             )
                             Button(
                                 onClick = {
-                                    scope.launch { sync.deleteNode(roomCode, "focus") }
+                                    scope.launch {
+                                        sync.deleteNode(roomCode, "focus")
+                                        sync.deleteNode(roomCode, "ready")
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = GamePink),
                                 modifier = Modifier.padding(top = 24.dp),
@@ -473,6 +619,31 @@ fun FocusScreen(roomCode: String, onBack: () -> Unit) {
     }
 }
 
+/**
+ * Focus record (round 4): minutes + sessions per player, from the
+ * `focusLog` node (`{<uid>: {<startMs>: {minutes, at}}}`). A player with
+ * no finished session has no entry.
+ */
+internal fun focusLogTotals(log: JSONObject?): Map<String, Pair<Int, Int>> {
+    if (log == null) return emptyMap()
+    val out = mutableMapOf<String, Pair<Int, Int>>()
+    val uids = log.keys()
+    while (uids.hasNext()) {
+        val uid = uids.next()
+        val sessions = log.optJSONObject(uid) ?: continue
+        var mins = 0
+        var count = 0
+        val starts = sessions.keys()
+        while (starts.hasNext()) {
+            val entry = sessions.optJSONObject(starts.next()) ?: continue
+            mins += entry.optInt("minutes", 0)
+            count++
+        }
+        if (count > 0) out[uid] = mins to count
+    }
+    return out
+}
+
 private fun stageFor(progress: Float): Int = when {
     progress < 0.12f -> 0
     progress < 0.30f -> 1
@@ -494,28 +665,6 @@ private fun formatFocusTime(remainingMs: Long): String {
     val mins = totalSec / 60
     val secs = totalSec % 60
     return "$mins:${secs.toString().padStart(2, '0')}"
-}
-
-private fun isUidPresent(presence: JSONObject?, uid: String?, nowMs: Long): Boolean {
-    if (uid == null || presence == null) return false
-    if (!presence.has(uid)) return false
-    val value = presence.opt(uid)
-    if (value is Boolean) return value
-    if (value is JSONObject) {
-        val lastSeen = value.optLongOrNull("lastSeen") ?: return true
-        return nowMs - lastSeen < GameSync.PRESENCE_STALE_MS
-    }
-    return false
-}
-
-private fun isPartnerPresent(presence: JSONObject?, myUid: String?, nowMs: Long): Boolean {
-    if (presence == null) return false
-    val keys = presence.keys()
-    while (keys.hasNext()) {
-        val uid = keys.next()
-        if (uid != myUid && isUidPresent(presence, uid, nowMs)) return true
-    }
-    return false
 }
 
 @Composable

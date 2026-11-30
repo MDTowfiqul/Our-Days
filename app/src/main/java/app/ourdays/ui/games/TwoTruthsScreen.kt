@@ -62,6 +62,15 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
     var joinState by remember { mutableStateOf(JoinState.LOADING) }
     var node by remember { mutableStateOf<JSONObject?>(null) }
     var players by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Round 6: liveness comes from PRESENCE, not the players list — the
+    // players node never forgets, so it says 2 players even when the
+    // partner is not here now.
+    var presence by remember { mutableStateOf<JSONObject?>(null) }
+    var offsetMs by remember { mutableStateOf(0L) }
+    // Solo mode (round 5): play alone on this phone, no partner needed.
+    var solo by remember { mutableStateOf(false) }
+    var soloRound by remember { mutableIntStateOf(1) }
+    var modeChosen by remember { mutableStateOf(false) }
 
     LaunchedEffect(roomCode) {
         if (!sync.ensureAuth()) {
@@ -74,15 +83,21 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
             else -> JoinState.ERROR
         }
         if (joinState != JoinState.JOINED) return@LaunchedEffect
+        offsetMs = sync.serverOffsetMs()
         while (isActive) {
             sync.getNode(roomCode, "tt")?.let { node = it }
             players = sync.players(roomCode)
+            sync.getNode(roomCode, "presence")?.let { presence = it }
+                ?: run { presence = null }
             delay(2000L)
         }
     }
 
+    PresenceHeartbeat(sync, roomCode, joinState == JoinState.JOINED)
+    val partnerPresent = isPartnerPresent(presence, sync.uid, System.currentTimeMillis() + offsetMs)
+
     val rounds = 6
-    val round = node?.optInt("round", 1) ?: 1
+    val round = if (solo) soloRound else node?.optInt("round", 1) ?: 1
 
     when (joinState) {
         JoinState.LOADING -> GameScaffold(
@@ -95,9 +110,36 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
             stringResource(R.string.game_tt), "", lang, onBack,
         ) { GameMessage(stringResource(R.string.game_room_full), onBack) }
         JoinState.JOINED -> {
-            if (players.size < 2) {
+            if (!modeChosen) {
+                ModeChoiceScreen(
+                    stringResource(R.string.game_tt),
+                    lang,
+                    partnerPresent,
+                    roomCode,
+                    onBack,
+                    onPlayTogether = { modeChosen = true },
+                    onPlayAlone = { solo = true; modeChosen = true },
+                )
+            } else if (solo && soloRound > rounds) {
                 GameScaffold(stringResource(R.string.game_tt), "", lang, onBack) {
-                    GameLoading(lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"))
+                    GameDoneScreen(
+                        scoreText = lang.text(
+                            "You played all $rounds rounds!",
+                            "তুমি সব $rounds রাউন্ড খেলেছ!",
+                        ),
+                        onPlayAgain = { soloRound = 1 },
+                        onBack = onBack,
+                    )
+                }
+            } else if (!solo && !partnerPresent) {
+                GameScaffold(stringResource(R.string.game_tt), "", lang, onBack) {
+                    GameWaitingForPartner(
+                        roomCode,
+                        stringResource(R.string.game_tt),
+                        lang,
+                        onBack,
+                        onPlayAlone = { solo = true; modeChosen = true },
+                    )
                 }
             } else if (round > rounds) {
                 val pts = ttScores(node, players)
@@ -122,16 +164,20 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                     )
                 }
             } else {
-                val tellerUid = players[(round - 1) % 2]
-                val iAmTeller = tellerUid == sync.uid
-                val roundNode = node?.optJSONObject(round.toString())
-                val statements = roundNode?.optJSONArray("statements")?.let { arr ->
+                val tellerUid = if (solo) sync.uid else players.getOrNull((round - 1) % 2)
+                val iAmTeller = solo || tellerUid == sync.uid
+                var soloStatements by remember(round) { mutableStateOf<List<String>?>(null) }
+                var soloLie by remember(round) { mutableStateOf<Int?>(null) }
+                val roundNode = if (solo) null else node?.optJSONObject(round.toString())
+                val statements = if (solo) soloStatements else roundNode?.optJSONArray("statements")?.let { arr ->
                     (0 until arr.length()).map { arr.optString(it) }
                 }
-                val lie = roundNode?.optLongOrNull("lie")?.toInt()
-                val guess = roundNode?.optLongOrNull("guess")?.toInt()
+                val lie = if (solo) soloLie else roundNode?.optLongOrNull("lie")?.toInt()
+                // Solo: the reveal happens as soon as the lie is written.
+                val guess = if (solo) soloLie else roundNode?.optLongOrNull("guess")?.toInt()
                 // THE render gate: the lie is marked only after the guess lands.
                 val revealed = lie != null && guess != null
+                var sendError by remember(round) { mutableStateOf(false) }
 
                 GameScaffold(
                     stringResource(R.string.game_tt),
@@ -151,23 +197,40 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                 TellerWrite(
                                     round = round,
                                     lang = lang,
+                                    sendError = sendError,
                                     onSend = { vals, liePick ->
-                                        scope.launch {
-                                            val body = JSONObject()
-                                                .put("statements", JSONArray(vals))
-                                                .put("lie", liePick)
-                                            sync.putNode(roomCode, "tt/$round", body.toString())
+                                        if (solo) {
+                                            soloStatements = vals
+                                            soloLie = liePick
+                                        } else {
+                                            sendError = false
+                                            scope.launch {
+                                                val body = JSONObject()
+                                                    .put("statements", JSONArray(vals))
+                                                    .put("lie", liePick)
+                                                val ok = sync.putNode(roomCode, "tt/$round", body.toString())
+                                                if (!ok) sendError = true
+                                            }
                                         }
                                     },
                                 )
                             } else {
-                                Text(
-                                    lang.text("Waiting for your partner to spot the lie…", "সঙ্গী মিথ্যাটা খুঁজছে…"),
-                                    color = Color.White.copy(alpha = 0.8f),
-                                    fontSize = 17.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(top = 32.dp),
-                                )
+                                if (!solo) {
+                                    Text(
+                                        lang.text("Waiting for your partner to spot the lie…", "সঙ্গী মিথ্যাটা খুঁজছে…"),
+                                        color = Color.White.copy(alpha = 0.8f),
+                                        fontSize = 17.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(top = 32.dp),
+                                    )
+                                    // Round 6: together mode used to be a dead end here —
+                                    // no way out when the partner never comes.
+                                    WaitingActions(
+                                        roomCode,
+                                        stringResource(R.string.game_tt),
+                                        lang,
+                                    ) { soloRound = round; solo = true }
+                                }
                                 if (revealed) {
                                     TtReveal(
                                         lang = lang,
@@ -176,6 +239,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                         guess = guess!!,
                                         round = round,
                                         roomCode = roomCode,
+                                        onNext = if (solo) ({ soloRound++ }) else null,
                                     )
                                 }
                             }
@@ -207,8 +271,10 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                     val border = if (!revealed && guess == i) GamePink else Color.Transparent
                                     Button(
                                         onClick = {
+                                            sendError = false
                                             scope.launch {
-                                                sync.putNode(roomCode, "tt/$round/guess", i.toString())
+                                                val ok = sync.putNode(roomCode, "tt/$round/guess", i.toString())
+                                                if (!ok) sendError = true
                                             }
                                         },
                                         enabled = guess == null,
@@ -231,8 +297,15 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                         )
                                     }
                                 }
+                                if (sendError) SendErrorLine(lang)
                                 if (guess != null && !revealed) {
                                     WaitingLine(lang.text("You guessed — waiting for the reveal…", "তুমি অনুমান করেছ — ফলাফলের অপেক্ষায়…"))
+                                    // Round 6: together mode used to be a dead end here too.
+                                    WaitingActions(
+                                        roomCode,
+                                        stringResource(R.string.game_tt),
+                                        lang,
+                                    ) { soloRound = round; solo = true }
                                 }
                                 if (revealed) {
                                     TtReveal(
@@ -242,6 +315,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
                                         guess = guess!!,
                                         round = round,
                                         roomCode = roomCode,
+                                        onNext = if (solo) ({ soloRound++ }) else null,
                                     )
                                 }
                             }
@@ -254,7 +328,7 @@ fun TwoTruthsScreen(roomCode: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TellerWrite(round: Int, lang: GameLangState, onSend: (List<String>, Int) -> Unit) {
+private fun TellerWrite(round: Int, lang: GameLangState, sendError: Boolean = false, onSend: (List<String>, Int) -> Unit) {
     val drafts = remember(round) { mutableStateListOf("", "", "") }
     var liePick by remember(round) { mutableIntStateOf(-1) }
     Text(
@@ -299,6 +373,7 @@ private fun TellerWrite(round: Int, lang: GameLangState, onSend: (List<String>, 
     ) {
         Text(lang.text("Send", "পাঠাও"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     }
+    if (sendError) SendErrorLine(lang)
 }
 
 @Composable
@@ -309,9 +384,12 @@ private fun TtReveal(
     guess: Int,
     round: Int,
     roomCode: String,
+    /** Round 5: solo Next stays local instead of writing the round. */
+    onNext: (() -> Unit)? = null,
 ) {
     val sync = rememberGameSync()
     val scope = rememberCoroutineScope()
+    var sendError by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -337,8 +415,13 @@ private fun TtReveal(
         )
         Button(
             onClick = {
-                scope.launch {
-                    sync.putNode(roomCode, "tt/round", (round + 1).toString())
+                if (onNext != null) {
+                    onNext()
+                } else {
+                    scope.launch {
+                        val ok = sync.putNode(roomCode, "tt/round", (round + 1).toString())
+                        if (!ok) sendError = true
+                    }
                 }
             },
             colors = ButtonDefaults.buttonColors(containerColor = GamePink),
@@ -346,6 +429,7 @@ private fun TtReveal(
         ) {
             Text(lang.text("Next →", "পরেরটি →"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
+        if (sendError) SendErrorLine(lang)
     }
 }
 

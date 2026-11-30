@@ -6,8 +6,8 @@
 -->
 <resources>
     <!-- Fun hub -->
-    <string name="fun_hub_chat">Our Chat</string>
-    <string name="fun_hub_chat_sub">Chat with your connections on Telegram</string>
+    <string name="fun_hub_contacts">Contacts</string>
+    <string name="fun_hub_contacts_sub">Message your people on WhatsApp, Messenger or Telegram</string>
     <string name="fun_hub_headline">What shall we</string>
     <string name="fun_hub_headline_accent">do today?</string>
     <string name="fun_hub_sticker">together ♥</string>

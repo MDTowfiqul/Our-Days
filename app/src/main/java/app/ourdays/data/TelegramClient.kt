@@ -195,6 +195,60 @@ class TelegramClient(private val context: Context) {
         }
     }
 
+    /**
+     * Starts QR-code login: TDLib then emits
+     * AuthorizationStateWaitOtherDeviceConfirmation with the login link
+     * (there is no authorizationStateWaitQrCode in TDLib 1.8 — that name
+     * only exists in Telegram Web clients; the app-side state is still
+     * called WaitQrCode). Works from WaitPhoneNumber, and from WaitCode /
+     * WaitPassword when no other auth request is pending, so it is offered
+     * on both screens. Scanning the code on another logged-in device
+     * finishes login — TDLib moves to Ready (or WaitPassword for 2FA) by
+     * itself. No code is needed, so this is the way out when Telegram
+     * fails to deliver a code at all.
+     */
+    suspend fun requestQrCodeLogin(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            send(TdApi.RequestQrCodeAuthentication(longArrayOf()))
+            Unit
+        }
+    }
+
+    /**
+     * Asks Telegram to send the login code again, using the next delivery
+     * method TDLib reported (see [TelegramAuthState.WaitCode.nextDelivery]).
+     * Only works in WaitCode, when a next method exists and Telegram's
+     * timeout has passed — otherwise TDLib answers with an error, which
+     * the UI shows honestly (including flood-wait). There is no separate
+     * TDLib call to ask for a phone call: when the next method is a call,
+     * this resend IS the "call me" request, and the code screen labels
+     * the button that way.
+     */
+    suspend fun resendCode(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            send(TdApi.ResendAuthenticationCode())
+            Unit
+        }
+    }
+
+    /**
+     * Leaves the QR-code screen and tries to return to phone-number login.
+     * TDLib 1.8 has no "cancel QR login" call, so the only way back is to
+     * restart the client: this closes it (local session data is kept —
+     * this is a close, not a logout) and starts it again. Whether TDLib
+     * then reports WaitPhoneNumber or resumes the QR state is not
+     * documented — confirm on the phone test.
+     */
+    fun restartLogin() {
+        scope.launch {
+            expectClose = true
+            runCatching { tdClient?.close() }
+            tdClient = null
+            _authState.value = TelegramAuthState.Starting
+            ensureStarted()
+        }
+    }
+
     /** Logs out of Telegram on this phone and restarts the client for a fresh login */
     suspend fun logOut(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -334,8 +388,21 @@ class TelegramClient(private val context: Context) {
             // step, so login goes straight to WaitPhoneNumber.
             is TdApi.AuthorizationStateWaitPhoneNumber ->
                 _authState.value = TelegramAuthState.WaitPhoneNumber
-            is TdApi.AuthorizationStateWaitCode ->
-                _authState.value = TelegramAuthState.WaitCode(state.codeInfo.phoneNumber)
+            is TdApi.AuthorizationStateWaitCode -> {
+                val info = state.codeInfo
+                _authState.value = TelegramAuthState.WaitCode(
+                    phoneNumber = info.phoneNumber,
+                    delivery = info.type.toDelivery(),
+                    nextDelivery = info.nextType?.toDelivery(),
+                    resendTimeoutSeconds = info.timeout,
+                )
+            }
+            is TdApi.AuthorizationStateWaitOtherDeviceConfirmation ->
+                // QR login: TDLib 1.8 has no WaitQrCode state — this is it.
+                // The link is re-issued frequently; every update replaces
+                // the app-side WaitQrCode, so the QR screen re-renders and
+                // a stale code is never shown.
+                _authState.value = TelegramAuthState.WaitQrCode(state.link)
             is TdApi.AuthorizationStateWaitPassword ->
                 _authState.value = TelegramAuthState.WaitPassword(state.passwordHint)
             is TdApi.AuthorizationStateReady ->
@@ -350,8 +417,18 @@ class TelegramClient(private val context: Context) {
                     _authState.value = TelegramAuthState.Error("Telegram connection closed.")
                 }
             }
-            else -> Unit // WaitOtherDevice, WaitRegistration, etc.: not used here
+            else -> Unit // WaitRegistration, etc.: not used here
         }
+    }
+
+    /** Maps TDLib's AuthenticationCodeType to [TelegramCodeDelivery] */
+    private fun TdApi.AuthenticationCodeType.toDelivery(): TelegramCodeDelivery = when (this) {
+        is TdApi.AuthenticationCodeTypeTelegramMessage -> TelegramCodeDelivery.TelegramMessage
+        is TdApi.AuthenticationCodeTypeSms -> TelegramCodeDelivery.Sms
+        is TdApi.AuthenticationCodeTypeCall -> TelegramCodeDelivery.Call
+        is TdApi.AuthenticationCodeTypeFlashCall -> TelegramCodeDelivery.FlashCall
+        is TdApi.AuthenticationCodeTypeMissedCall -> TelegramCodeDelivery.MissedCall
+        else -> TelegramCodeDelivery.Other // e.g. Fragment, Firebase: shown generically
     }
 
     /** True when the chat belongs to an added connection (resolves unknown chats once) */
@@ -434,8 +511,23 @@ sealed interface TelegramAuthState {
     /** Needs the phone number */
     data object WaitPhoneNumber : TelegramAuthState
 
-    /** Needs the code Telegram sent to [phoneNumber] */
-    data class WaitCode(val phoneNumber: String) : TelegramAuthState
+    /** Needs the code Telegram sent to [phoneNumber]; [delivery] says how it was sent */
+    data class WaitCode(
+        val phoneNumber: String,
+        val delivery: TelegramCodeDelivery = TelegramCodeDelivery.Other,
+        val nextDelivery: TelegramCodeDelivery? = null,
+        val resendTimeoutSeconds: Int = 0,
+    ) : TelegramAuthState
+
+    /**
+     * Waiting for the user to scan the QR code on another logged-in
+     * device. [link] is the tg://login link TDLib issued; it changes
+     * often, and each new link replaces this state, so the QR screen
+     * always renders the latest one. Mapped from TDLib's
+     * AuthorizationStateWaitOtherDeviceConfirmation — TDLib 1.8 has no
+     * state literally named WaitQrCode.
+     */
+    data class WaitQrCode(val link: String) : TelegramAuthState
 
     /** Needs the two-step verification password; [hint] may be empty */
     data class WaitPassword(val hint: String) : TelegramAuthState
@@ -445,6 +537,27 @@ sealed interface TelegramAuthState {
 
     /** Something failed; [message] is safe to show */
     data class Error(val message: String) : TelegramAuthState
+}
+
+/** How Telegram delivered (or will next deliver) a login code, from TDLib's AuthenticationCodeType */
+enum class TelegramCodeDelivery {
+    /** A private Telegram message on another logged-in device */
+    TelegramMessage,
+
+    /** An SMS to the phone number */
+    Sms,
+
+    /** A phone call the user answers to hear the code */
+    Call,
+
+    /** An immediately cancelled call; the calling number itself is the code */
+    FlashCall,
+
+    /** An immediately cancelled call; the last digits of the calling number are the code */
+    MissedCall,
+
+    /** Any other method TDLib reports (e.g. Fragment, Firebase), or unknown */
+    Other,
 }
 
 /** One added connection: a Telegram user, shown only because the user added them */

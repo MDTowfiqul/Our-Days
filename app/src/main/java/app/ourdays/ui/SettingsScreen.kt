@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -1181,7 +1182,13 @@ private fun RedeemPage(isPremium: Boolean) {
     var failed by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     val unlocked = isPremium || done
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Tastatur: Die Seite liegt in der scrollbarren Spalte von SettingsScreen;
+    // imePadding vergrössert den Scrollbereich um die Tastaturhöhe, damit das
+    // Code-Feld beim Tippen über die Tastatur gescrollt werden kann.
+    Column(
+        Modifier.imePadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         // Held
         Card(
             shape = RoundedCornerShape(24.dp),
@@ -1971,7 +1978,7 @@ private object Web {
 }
 
 /**
- * Widget-Auswahl: links/rechts durch alle fünf Widgets wischen, jedes mit seinem
+ * Widget-Auswahl: links/rechts durch alle vier Widgets wischen, jedes mit seinem
  * Namen und einer kurzen Live-Vorschau (echte Zahlen, keine statische Probe).
  * Absichtlich kurz — eine kompakte Karte statt der hohen Vorschau des Launchers.
  */

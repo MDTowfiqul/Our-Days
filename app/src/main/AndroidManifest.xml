@@ -97,88 +97,55 @@
             </intent-filter>
         </receiver>
 
+        <!-- Round 3 widgets (November 2026): exactly four, half height. The
+             seven old receivers were unregistered here; their source files
+             are dead code until deleted from the repo (see the round 3 report). -->
         <receiver
-            android:name="app.ourdays.widget.LoveWidgetReceiver"
+            android:name="app.ourdays.widget.LoveCardWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_days_name">
+            android:label="@string/widget_r3_love_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/love_widget" />
+                android:resource="@xml/love_card_widget" />
         </receiver>
 
         <receiver
-            android:name="app.ourdays.widget.PhotoWidgetReceiver"
+            android:name="app.ourdays.widget.LiveCounterWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_photo_name">
+            android:label="@string/widget_r3_live_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/photo_widget" />
+                android:resource="@xml/live_counter_widget" />
         </receiver>
 
         <receiver
-            android:name="app.ourdays.widget.CountdownWidgetReceiver"
+            android:name="app.ourdays.widget.MomentsCarouselWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_countdown_name">
+            android:label="@string/widget_r3_moments_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/countdown_widget" />
+                android:resource="@xml/moments_carousel_widget" />
         </receiver>
 
         <receiver
-            android:name="app.ourdays.widget.LiveWidgetReceiver"
+            android:name="app.ourdays.widget.SpecialMomentWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_live_name">
+            android:label="@string/widget_r3_special_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/live_widget" />
-        </receiver>
-
-        <receiver
-            android:name="app.ourdays.widget.MomentsWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_moments_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/moments_widget" />
-        </receiver>
-
-        <receiver
-            android:name="app.ourdays.widget.SpecialMomentsWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_special_moments_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/special_moments_widget" />
-        </receiver>
-
-        <receiver
-            android:name="app.ourdays.widget.SpecialDayCountdownWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_special_day_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/special_day_countdown_widget" />
+                android:resource="@xml/special_moment_widget" />
         </receiver>
     </application>
 </manifest>

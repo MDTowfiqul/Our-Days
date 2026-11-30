@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ourdays.data.TelegramAuthState
 import app.ourdays.data.TelegramClient
+import app.ourdays.data.TelegramCodeDelivery
 import app.ourdays.data.TelegramConfig
 import app.ourdays.data.TelegramContact
 import app.ourdays.data.TelegramMessage
@@ -79,9 +81,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Our Chat: the Telegram client screen. Login first (phone number, then the
- * code Telegram sends, then the two-step password if the account has one),
- * then an empty chat list — only connections the user adds are shown.
+ * Our Chat: the Telegram client screen. Login first (phone number, then
+ * the code Telegram sends — or QR-code login with Telegram on another
+ * device, which needs no code at all — then the two-step password if the
+ * account has one), then an empty chat list — only connections the user
+ * adds are shown.
  *
  * Text chat only, no calls in this round: TDLib exposes createCall /
  * acceptCall, but working voice/video calls need the native VoIP stack
@@ -136,7 +140,9 @@ fun OurChatScreen(onBack: () -> Unit) {
                 is TelegramAuthState.WaitPhoneNumber ->
                     LoginPhoneScreen(state, authBusy)
                 is TelegramAuthState.WaitCode ->
-                    LoginCodeScreen(state, auth.phoneNumber, authBusy)
+                    LoginCodeScreen(state, auth, authBusy)
+                is TelegramAuthState.WaitQrCode ->
+                    LoginQrScreen(state, auth.link, authBusy)
                 is TelegramAuthState.WaitPassword ->
                     LoginPasswordScreen(state, auth.hint, authBusy)
                 is TelegramAuthState.Ready -> {
@@ -346,21 +352,44 @@ private fun LoginPhoneScreen(state: OurChatState, busy: Boolean) {
             enabled = !busy && phone.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.chat_continue)) }
+        Spacer(Modifier.height(8.dp))
+        TextButton(
+            onClick = { state.requestQrCodeLogin() },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.chat_qr_button)) }
     }
 }
 
 @Composable
-private fun LoginCodeScreen(state: OurChatState, phoneNumber: String, busy: Boolean) {
+private fun LoginCodeScreen(state: OurChatState, auth: TelegramAuthState.WaitCode, busy: Boolean) {
     var code by remember { mutableStateOf("") }
     val error by state.authError.collectAsState()
+    val noticeRes by state.codeNotice.collectAsState()
     LoginColumn(
         title = stringResource(R.string.chat_code_title),
-        hint = stringResource(R.string.chat_code_hint, phoneNumber),
+        hint = stringResource(R.string.chat_code_hint, auth.phoneNumber),
         error = error?.let { raw ->
             if (raw.contains("PHONE_CODE_INVALID")) stringResource(R.string.chat_code_wrong)
             else raw
         },
     ) {
+        // How Telegram sent this code — the user was waiting for a
+        // message while Telegram may have called instead.
+        Text(
+            stringResource(codeSentRes(auth.delivery)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        val nextRes = auth.nextDelivery?.let(::codeNextRes)
+        if (nextRes != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(nextRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = code,
             onValueChange = { code = it.filter { c -> c.isDigit() } },
@@ -375,6 +404,134 @@ private fun LoginCodeScreen(state: OurChatState, phoneNumber: String, busy: Bool
             enabled = !busy && code.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.chat_verify)) }
+        Spacer(Modifier.height(8.dp))
+        if (auth.nextDelivery != null) {
+            // TDLib has no separate "call me" call: resending uses the
+            // next delivery method, so when that method is a call the
+            // button says so.
+            val isCall = auth.nextDelivery == TelegramCodeDelivery.Call ||
+                auth.nextDelivery == TelegramCodeDelivery.FlashCall ||
+                auth.nextDelivery == TelegramCodeDelivery.MissedCall
+            TextButton(
+                onClick = { state.resendCode() },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(
+                        if (isCall) R.string.chat_code_call_me else R.string.chat_code_resend,
+                    ),
+                )
+            }
+        } else {
+            Text(
+                stringResource(R.string.chat_code_no_resend),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(
+            onClick = { state.requestQrCodeLogin() },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.chat_qr_from_code)) }
+        if (noticeRes != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(noticeRes!!),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** String resource saying how this code was sent, from TDLib's codeInfo.type */
+private fun codeSentRes(delivery: TelegramCodeDelivery): Int = when (delivery) {
+    TelegramCodeDelivery.TelegramMessage -> R.string.chat_code_sent_app
+    TelegramCodeDelivery.Sms -> R.string.chat_code_sent_sms
+    TelegramCodeDelivery.Call -> R.string.chat_code_sent_call
+    TelegramCodeDelivery.FlashCall -> R.string.chat_code_sent_flash_call
+    TelegramCodeDelivery.MissedCall -> R.string.chat_code_sent_missed_call
+    TelegramCodeDelivery.Other -> R.string.chat_code_sent_other
+}
+
+/** String resource saying how the next code would be sent, or null when unknown */
+private fun codeNextRes(delivery: TelegramCodeDelivery): Int? = when (delivery) {
+    TelegramCodeDelivery.TelegramMessage -> R.string.chat_code_next_app
+    TelegramCodeDelivery.Sms -> R.string.chat_code_next_sms
+    TelegramCodeDelivery.Call -> R.string.chat_code_next_call
+    TelegramCodeDelivery.FlashCall -> R.string.chat_code_next_flash_call
+    TelegramCodeDelivery.MissedCall -> R.string.chat_code_next_missed_call
+    TelegramCodeDelivery.Other -> null
+}
+
+/**
+ * QR-code login. Shown only while the auth state is WaitQrCode, so the
+ * code on screen is always the latest link TDLib issued — when TDLib
+ * re-issues the link the state is replaced, this screen recomposes with
+ * the new link, and the old QR disappears with the old state. When the
+ * user scans, TDLib moves to Ready (or WaitPassword) by itself and this
+ * screen unmounts; a stale QR can never linger after login.
+ *
+ * QrCode lives in SyncScreen.kt (same package, internal) and renders the
+ * tg://login link with the existing ZXing renderer — no new dependency.
+ */
+@Composable
+private fun LoginQrScreen(state: OurChatState, link: String, busy: Boolean) {
+    val error by state.authError.collectAsState()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(R.string.chat_qr_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.chat_qr_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        QrCode(
+            link,
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.chat_qr_step1), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.chat_qr_step2), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.chat_qr_step3), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.chat_qr_waiting), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (error != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                error!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(
+            onClick = { state.backToPhoneLogin() },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.chat_qr_use_phone)) }
     }
 }
 
@@ -719,6 +876,11 @@ private class OurChatState(private val context: Context, private val scope: Coro
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
 
+    private val _codeNotice = MutableStateFlow<Int?>(null)
+
+    /** String resource confirming a resend, shown on the code screen */
+    val codeNotice: StateFlow<Int?> = _codeNotice.asStateFlow()
+
     private val _sendError = MutableStateFlow<String?>(null)
     val sendError: StateFlow<String?> = _sendError.asStateFlow()
 
@@ -777,6 +939,7 @@ private class OurChatState(private val context: Context, private val scope: Coro
         scope.launch {
             _authBusy.value = true
             _authError.value = null
+            _codeNotice.value = null
             val result = client.submitPhoneNumber(phone)
             _authBusy.value = false
             result.onFailure { _authError.value = it.message }
@@ -787,9 +950,58 @@ private class OurChatState(private val context: Context, private val scope: Coro
         scope.launch {
             _authBusy.value = true
             _authError.value = null
+            _codeNotice.value = null
             val result = client.submitCode(code)
             _authBusy.value = false
             result.onFailure { _authError.value = it.message }
+        }
+    }
+
+    /** Starts QR-code login from the phone or code screen */
+    fun requestQrCodeLogin() {
+        scope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            _codeNotice.value = null
+            val result = client.requestQrCodeLogin()
+            _authBusy.value = false
+            result.onFailure { _authError.value = floodWaitMessage(it.message) ?: it.message }
+        }
+    }
+
+    /** Asks Telegram to send the login code again (via the next delivery method) */
+    fun resendCode() {
+        scope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            _codeNotice.value = null
+            val result = client.resendCode()
+            _authBusy.value = false
+            result
+                .onSuccess { _codeNotice.value = R.string.chat_code_resent }
+                .onFailure { _authError.value = floodWaitMessage(it.message) ?: it.message }
+        }
+    }
+
+    /** Leaves the QR screen and tries to return to phone-number login (client restart; see TelegramClient.restartLogin) */
+    fun backToPhoneLogin() {
+        _authError.value = null
+        _codeNotice.value = null
+        client.restartLogin()
+    }
+
+    /**
+     * Turns a TDLib FLOOD_WAIT_<seconds> error into a plain message with
+     * the wait time, or null when the error is not a flood-wait.
+     */
+    private fun floodWaitMessage(raw: String?): String? {
+        val seconds = raw?.let {
+            Regex("FLOOD_WAIT_(\\d+)").find(it)?.groupValues?.getOrNull(1)?.toLongOrNull()
+        } ?: return null
+        return when {
+            seconds >= 3600 -> context.getString(R.string.chat_code_flood_wait_hours, seconds / 3600)
+            seconds >= 60 -> context.getString(R.string.chat_code_flood_wait_minutes, seconds / 60)
+            else -> context.getString(R.string.chat_code_flood_wait)
         }
     }
 

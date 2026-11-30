@@ -122,6 +122,13 @@ fun MomentsScreen(
     onAdd: (String?) -> Unit,
     onOpen: (Moment) -> Unit,
     onNewestFirst: (Boolean) -> Unit = {},
+    /**
+     * Pick mode (from the Special moment widget): tapping a moment chooses
+     * it for the widget instead of opening it.
+     */
+    pickMode: Boolean = false,
+    onPick: (Moment) -> Unit = {},
+    onPickCancel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Mit mehreren Beziehungen steht an jedem Eintrag, zu wem er gehört
@@ -161,6 +168,8 @@ fun MomentsScreen(
     val timeline = if (settings.newestFirst) entries.asReversed() else entries
     // Galerie: alle Fotos der (gefilterten) Momente, in derselben Reihenfolge wie die Zeitleiste
     val galleryPhotos = MomentGallery.photos(shown, settings.newestFirst)
+    // Im Auswahl-Modus wählt ein Tipp den Moment für das Widget, statt ihn zu öffnen
+    val open: (Moment) -> Unit = if (pickMode) onPick else onOpen
 
     Column(
         Modifier
@@ -185,6 +194,34 @@ fun MomentsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
         )
+
+        if (pickMode) {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        stringResource(R.string.widget_r3_special_pick_title),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        if (moments.isEmpty()) {
+                            stringResource(R.string.widget_r3_special_no_moments)
+                        } else {
+                            stringResource(R.string.widget_r3_special_pick_hint)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onPickCancel) { Text(stringResource(R.string.cancel)) }
+                    }
+                }
+            }
+        }
 
         if (moments.isEmpty()) {
             Card(
@@ -335,12 +372,12 @@ fun MomentsScreen(
                     anniversaries = MomentCalendar.anniversaries(shown, month),
                     onMonth = { monthIndex += it },
                     onToday = { monthIndex = today.year * 12 + today.monthValue - 1 },
-                    onOpen = onOpen,
+                    onOpen = open,
                 )
             }
             view == 2 && moments.isNotEmpty() -> {
                 SortToggle(galleryPhotos.size, settings.newestFirst, onNewestFirst)
-                GalleryView(galleryPhotos, onOpen)
+                GalleryView(galleryPhotos, open)
             }
             else -> {
                 SortToggle(timeline.size, settings.newestFirst, onNewestFirst)
@@ -350,7 +387,7 @@ fun MomentsScreen(
                         today = today,
                         isFirst = index == 0,
                         isLast = index == timeline.lastIndex,
-                        onClick = (entry as? TimelineEntry.Saved)?.let { { onOpen(it.moment) } },
+                        onClick = (entry as? TimelineEntry.Saved)?.let { { open(it.moment) } },
                         relative = relativeText(context, entry.date, today),
                     )
                 }

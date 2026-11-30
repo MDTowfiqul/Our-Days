@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ourdays.data.LoveMath
 import app.ourdays.data.LoveSettings
+import app.ourdays.data.Moment
 import app.ourdays.data.BirthdayMath
 import app.ourdays.data.Milestone
 import app.ourdays.data.MilestoneKind
@@ -130,6 +132,10 @@ fun HomeScreen(
     /** Von einer App-Abkürzung ("live") oder nach Lizenzen/Anleitung aus den Einstellungen ("settings") */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
+    /** Special-Moment-Widget: Ein Moment wird für das Widget gewählt, nicht geöffnet */
+    pickSpecialMoment: Boolean = false,
+    onPickSpecialMoment: (Moment) -> Unit = {},
+    onPickSpecialMomentDone: () -> Unit = {},
     /** Inhalt der Einstellungsseite (letzte Seite im Blättern); onBack blättert zurück */
     settingsContent: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
@@ -184,6 +190,7 @@ fun HomeScreen(
         if (jumpTo == null) return@LaunchedEffect
         val index = when (jumpTo) {
             "live" -> pages.indexOf(HomePage.Live)
+            "pick_special_moment" -> pages.indexOf(HomePage.Moments)
             "settings" -> settingsIndex
             else -> -1
         }
@@ -222,6 +229,9 @@ fun HomeScreen(
                     onAdd = onAddMoment,
                     onOpen = onOpenMoment,
                     onNewestFirst = onNewestFirst,
+                    pickMode = pickSpecialMoment,
+                    onPick = onPickSpecialMoment,
+                    onPickCancel = onPickSpecialMomentDone,
                 )
                 HomePage.Settings -> Box(
                     Modifier
@@ -244,10 +254,14 @@ fun HomeScreen(
         if (pages.getOrNull(pager.currentPage) != HomePage.Settings &&
             !(pages.getOrNull(pager.currentPage) == HomePage.Fun && funInSection)
         ) {
+            // Die Leiste liegt immer über der Navigationsleiste: MainActivity zeigt
+            // die Leisten nur transient (BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE), und
+            // transient gezeigte Leisten ändern WindowInsets.navigationBars nicht —
+            // darum die Höhe auch bei versteckter Leiste reservieren.
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                     .padding(bottom = 16.dp)
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
@@ -282,7 +296,9 @@ fun HomeScreen(
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    // Wie die Leiste oben: transient gezeigte Navigationsleiste
+                    // ändert die Insets nicht, also Höhe immer reservieren.
+                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                     .padding(bottom = 16.dp, end = 16.dp)
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,8 +27,10 @@ import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -158,8 +161,8 @@ private fun funTypeForRelationship(settings: LoveSettings, relationshipId: Strin
  * (nothing open) reports false.
  *
  * Zurück gibt es nur hier, einmal: Chat > Spiel > Spiele-Liste > Hub,
- * Chat > Miss-you-Seite > Überraschungs-Dialog (der Dialog schließt sich
- * selbst) > Überraschungs-Seite 2 > Seite 1 > Hub.
+ * Chat > Miss You (Themen-Karte > Person > Beziehung) > Überraschungs-Seite 2
+ * > Seite 1 > Hub — der Überraschungs-Dialog schließt sich selbst.
  */
 @Composable
 fun FunTab(
@@ -175,19 +178,25 @@ fun FunTab(
     // Überraschungs-Ablauf: gewählte Beziehung (Seite 1) und Auswahl (Seite 2)
     var surpriseRelId by remember { mutableStateOf<String?>(null) }
     var surprisePick by remember { mutableStateOf<SurprisePick?>(null) }
-    // Miss-you-Seite (FunScreen) für eine gewählte Beziehung
+    // Miss-You-Ablauf (rund 3, Item 7): offen, gewählte Beziehung, gewählte Person.
+    // Die Beziehung wird hier neu gewählt — Miss You startet immer bei allen
+    // Beziehungen, auch wenn auf der Überraschungs-Seite 2 schon eine stand.
+    var missYouOpen by remember { mutableStateOf(false) }
     var missYouRelId by remember { mutableStateOf<String?>(null) }
+    var missYouPersonId by remember { mutableStateOf<String?>(null) }
     val inSection = section != null || showChat || game != null ||
-        missYouRelId != null || surprisePick != null || surpriseRelId != null
+        missYouOpen || surprisePick != null || surpriseRelId != null
     LaunchedEffect(inSection) { onInSectionChange(inSection) }
     BackHandler(
-        enabled = showChat || game != null || missYouRelId != null || surprisePick != null ||
+        enabled = showChat || game != null || missYouOpen || surprisePick != null ||
             surpriseRelId != null || section != null,
     ) {
         when {
             showChat -> showChat = false
             game != null -> game = null
+            missYouPersonId != null -> missYouPersonId = null
             missYouRelId != null -> missYouRelId = null
+            missYouOpen -> missYouOpen = false
             surprisePick != null -> surprisePick = null
             surpriseRelId != null -> surpriseRelId = null
             section != null -> section = null
@@ -207,17 +216,37 @@ fun FunTab(
             Unit
         }
         FunSection.SURPRISE -> {
-            val missRelId = missYouRelId
             val relId = surpriseRelId
             when {
-                missRelId != null -> FunScreen(
-                    settings,
-                    funActions,
-                    pairedIds,
-                    funType = funTypeForRelationship(settings, missRelId),
-                    relationshipId = missRelId,
-                    onBack = { missYouRelId = null },
-                )
+                missYouOpen -> {
+                    val missRelId = missYouRelId
+                    val missPersonId = missYouPersonId
+                    when {
+                        missRelId == null -> SurpriseRelationshipPicker(
+                            settings,
+                            titleRes = R.string.fun_miss_you_title,
+                            onBack = { missYouOpen = false },
+                            onPick = { missYouRelId = it },
+                        )
+                        missPersonId == null -> MissYouPersonPicker(
+                            settings,
+                            missRelId,
+                            onBack = { missYouRelId = null },
+                            onPick = { missYouPersonId = it },
+                        )
+                        else -> FunScreen(
+                            settings,
+                            funActions,
+                            funType = funTypeForRelationship(settings, missRelId),
+                            relationshipId = missRelId,
+                            missPersonName = settings.person(missPersonId)?.name,
+                            // Miss You schickt den fertigen Plan direkt —
+                            // keine Spiel-Box an den Partner (Item 7).
+                            planSendDirect = true,
+                            onBack = { missYouPersonId = null },
+                        )
+                    }
+                }
                 relId == null -> SurpriseRelationshipPicker(
                     settings,
                     onBack = { section = null },
@@ -229,7 +258,7 @@ fun FunTab(
                         relId,
                         onBack = { surpriseRelId = null },
                         onPick = { surprisePick = it },
-                        onMissYou = { missYouRelId = relId },
+                        onMissYou = { missYouOpen = true; missYouRelId = null; missYouPersonId = null },
                     )
                     when (val pick = surprisePick) {
                         is SurprisePick.Occasion -> SurpriseComposer(
@@ -440,10 +469,140 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
     }
 }
 
+/** Die eine Fun-Box (rund 3, Item 5): die kompakte Form der chunky
+ * POUCH-Karten aus dem Hub — gleiche Form (20 dp), gleiche Abstände
+ * (20 dp waagerecht, 16 dp senkrecht), Icon im weißen Kreis, ExtraBold-Titel,
+ * 14-sp-Untertitel, Chevron als Druck-Hinweis. Jede Box in der Fun-Sektion
+ * nutzt dieses Design: [FunBox] für eine einzelne Aktion,
+ * [SurpriseOccasionBox] für die fünf Anlässe in einer Box. */
+internal val FunBoxColor: Color = Color(0xFFFFF6E5)
+internal val FunBoxAccent: Color = Color(0xFFFF4D8D)
+
+@Composable
+private fun RowScope.FunBoxRowContent(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    iconTint: Color,
+    showChevron: Boolean,
+) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(Color.White),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(26.dp))
+    }
+    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+        Text(title, color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        if (subtitle.isNotBlank()) {
+            Text(subtitle, color = Color.Black.copy(alpha = 0.75f), fontSize = 14.sp)
+        }
+    }
+    if (showChevron) {
+        Text("›", color = Color.Black, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Eine einzelne Fun-Box; ohne [onClick] eine stehende Box ohne Chevron. */
+@Composable
+internal fun FunBox(
+    icon: ImageVector,
+    title: String,
+    subtitle: String = "",
+    onClick: (() -> Unit)? = null,
+    containerColor: Color = FunBoxColor,
+    iconTint: Color = Color.Black,
+) {
+    val content: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FunBoxRowContent(icon, title, subtitle, iconTint, showChevron = onClick != null)
+        }
+    }
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+        ) { content() }
+    } else {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+        ) { content() }
+    }
+}
+
+/** Eine Zeile in einer Gruppen-Box: derselbe Inhalt wie [FunBox], ohne eigene Karte. */
+@Composable
+private fun FunBoxRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    iconTint: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FunBoxRowContent(icon, title, subtitle, iconTint, showChevron = true)
+    }
+}
+
+/**
+ * Die fünf Anlässe in EINER Box (rund 3, Item 5): ein Anlass ist eine Zeile
+ * darin, kein eigener Kasten mehr. Der Untertitel ist bei allen derselbe —
+ * die Nachricht öffnet sich mit einem kleinen Spiel.
+ */
+@Composable
+private fun SurpriseOccasionBox(onPick: (String) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = FunBoxColor),
+    ) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(
+                stringResource(R.string.fun_surprise_occasion),
+                color = Color.Black,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
+            )
+            SurpriseOccasions.ALL.forEachIndexed { index, occ ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = 20.dp),
+                        color = Color.Black.copy(alpha = 0.08f),
+                    )
+                }
+                FunBoxRow(
+                    Icons.Rounded.CardGiftcard,
+                    occasionTitle(occ),
+                    stringResource(R.string.fun_surprise_send_sub),
+                    iconTint = FunBoxAccent,
+                ) { onPick(occ) }
+            }
+        }
+    }
+}
+
 /** Überraschung, Seite 1: alle Beziehungen mit ihren Namen — nicht nur die vier Typen */
 @Composable
 private fun SurpriseRelationshipPicker(
     settings: LoveSettings,
+    titleRes: Int = R.string.fun_surprise_pick_who,
     onBack: () -> Unit,
     onPick: (String) -> Unit,
 ) {
@@ -453,43 +612,67 @@ private fun SurpriseRelationshipPicker(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        SurpriseTopBar(stringResource(R.string.fun_surprise_pick_who), onBack)
+        SurpriseTopBar(stringResource(titleRes), onBack)
         Spacer(Modifier.height(16.dp))
         settings.relationships.forEach { r ->
             val funType = funTypeForRelationship(settings, r.id)
-            Card(
-                onClick = { onPick(r.id) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(
-                        Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(funType.accent),
-                    )
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(settings.namesOf(r), style = MaterialTheme.typography.titleMedium)
-                        if (r.label.isNotBlank()) {
-                            Text(
-                                r.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+            FunBox(
+                Icons.Rounded.Favorite,
+                settings.namesOf(r),
+                r.label,
+                iconTint = funType.accent,
+            ) { onPick(r.id) }
         }
         Spacer(Modifier.height(72.dp))
     }
 }
 
 /**
- * Überraschung, Seite 2: alle Anlässe aus dem Katalog plus Date, Reise und
- * Miss-you — die drei öffnen die bestehenden Abläufe aus FunScreen.kt.
+ * Miss You, Schritt 2 (rund 3, Item 7): wer ist er/sie — die Menschen der
+ * gewählten Beziehung. Das Thema der folgenden Karte richtet sich nach der
+ * Beziehung ([funTypeForRelationship]: Hauptbeziehung = Paar, sonst neutral);
+ * Beziehungen speichern keinen Typ, darum wird hier keiner erfunden.
+ */
+@Composable
+private fun MissYouPersonPicker(
+    settings: LoveSettings,
+    relationshipId: String,
+    onBack: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val rel = settings.relationships.firstOrNull { it.id == relationshipId } ?: settings.relationship
+    val funType = funTypeForRelationship(settings, relationshipId)
+    val members = rel.members.mapNotNull { settings.person(it) }.ifEmpty { settings.people }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+    ) {
+        SurpriseTopBar(stringResource(R.string.fun_miss_you_pick_person), onBack)
+        Text(
+            settings.namesOf(rel),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+        )
+        members.forEach { person ->
+            FunBox(
+                Icons.Rounded.Person,
+                person.name,
+                person.pronouns,
+                iconTint = funType.accent,
+            ) { onPick(person.id) }
+        }
+        Spacer(Modifier.height(72.dp))
+    }
+}
+
+/**
+ * Überraschung, Seite 2: die fünf Anlässe in EINER Box, plus Date, Reise und
+ * Miss You als eigene Boxen — alle im selben Fun-Box-Design. Date und Reise
+ * öffnen die bestehenden Abläufe aus FunScreen.kt (Absender stellt zusammen
+ * und schickt; die Frage stellt die Plan-Seite dem Partner).
  */
 @Composable
 private fun SurpriseChoicePicker(
@@ -514,27 +697,21 @@ private fun SurpriseChoicePicker(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
-        SurpriseOccasions.ALL.forEach { occ ->
-            FunActionCard(
-                Icons.Rounded.CardGiftcard,
-                occasionTitle(occ),
-                stringResource(R.string.fun_surprise_send_sub),
-            ) { onPick(SurprisePick.Occasion(occ)) }
-        }
+        SurpriseOccasionBox { onPick(SurprisePick.Occasion(it)) }
         FunActionCard(
             Icons.Rounded.CalendarMonth,
             stringResource(funType.planDate),
-            stringResource(R.string.fun_plan_date_sub),
+            stringResource(R.string.fun_r3_plan_date_sub),
         ) { onPick(SurprisePick.PlanDate) }
         FunActionCard(
             Icons.Rounded.FlightTakeoff,
             stringResource(R.string.fun_plan_trip),
-            stringResource(R.string.fun_plan_trip_sub),
+            stringResource(R.string.fun_r3_plan_trip_sub),
         ) { onPick(SurprisePick.PlanTrip) }
         FunActionCard(
             Icons.Rounded.Favorite,
-            stringResource(R.string.fun_surprise_miss_you),
-            stringResource(R.string.fun_surprise_miss_you_sub),
+            stringResource(R.string.fun_miss_you_title),
+            stringResource(R.string.fun_miss_you_sub),
         ) { onMissYou() }
         Spacer(Modifier.height(72.dp))
     }

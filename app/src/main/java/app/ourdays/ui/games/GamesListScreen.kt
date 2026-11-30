@@ -86,21 +86,21 @@ fun GamesListScreen(onBack: () -> Unit, onPick: (NativeGame) -> Unit) {
                 items(entries) { entry ->
                     Card(
                         onClick = { onPick(entry.game) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = GameSurface2),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            Modifier.padding(18.dp),
+                            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(entry.icon, fontSize = 28.sp)
-                            Column(Modifier.padding(start = 16.dp)) {
+                            Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                 Text(
                                     stringResource(entry.titleRes),
                                     color = Color.White,
                                     fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                 )
                                 Text(
                                     stringResource(entry.subRes),
@@ -108,6 +108,12 @@ fun GamesListScreen(onBack: () -> Unit, onPick: (NativeGame) -> Unit) {
                                     fontSize = 14.sp,
                                 )
                             }
+                            Text(
+                                "›",
+                                color = Color.White,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }

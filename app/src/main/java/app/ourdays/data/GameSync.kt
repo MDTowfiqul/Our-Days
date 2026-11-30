@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -91,8 +93,23 @@ class GameSync(private val context: Context) {
             .url("$IDENTITY_TOOLKIT_URL/v1/accounts:signUp?key=$FIREBASE_API_KEY")
             .post(body)
             .build()
-        val json = runCatching { http.newCall(request).execute().use { it.body?.string() } }
-            .getOrNull() ?: return false
+        // Network I/O must run off the main thread: every caller runs on
+        // Dispatchers.Main (LaunchedEffect / rememberCoroutineScope), and a
+        // blocking OkHttp call there throws NetworkOnMainThreadException,
+        // which runCatching used to swallow into a silent `false` — the
+        // "Could not join the room" the user saw on a good connection.
+        // RedeemClient (proven working from the same app) makes the same
+        // sign-up call on Dispatchers.IO. HTTP errors are also rejected
+        // here instead of parsing the error body as if it were a token.
+        val json = try {
+            withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return false
         val obj = runCatching { JSONObject(json) }.getOrNull() ?: return false
         val token = obj.optString("idToken").ifBlank { return false }
         val refresh = obj.optString("refreshToken").ifBlank { return false }
@@ -108,8 +125,16 @@ class GameSync(private val context: Context) {
             .url("$SECURE_TOKEN_URL/v1/token?key=$FIREBASE_API_KEY")
             .post(body)
             .build()
-        val json = runCatching { http.newCall(request).execute().use { it.body?.string() } }
-            .getOrNull() ?: return false
+        // Same main-thread rule as signUpAnonymously: blocking I/O on IO.
+        val json = try {
+            withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return false
         val obj = runCatching { JSONObject(json) }.getOrNull() ?: return false
         val token = obj.optString("id_token").ifBlank { return false }
         val newRefresh = obj.optString("refresh_token").ifBlank { return false }
@@ -160,9 +185,14 @@ class GameSync(private val context: Context) {
             .url("$DATABASE_URL/rooms/$roomCode/$path.json?auth=$idToken")
             .put(body.toRequestBody("application/json".toMediaType()))
             .build()
-        return runCatching {
-            http.newCall(request).execute().use { it.isSuccessful }
-        }.getOrDefault(false)
+        // Blocking I/O must not run on Main (see signUpAnonymously).
+        return try {
+            withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { it.isSuccessful }
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** PATCH: merges the given object fields into the node (web `update`). */
@@ -172,9 +202,14 @@ class GameSync(private val context: Context) {
             .url("$DATABASE_URL/rooms/$roomCode/$path.json?auth=$idToken")
             .patch(fields.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        return runCatching {
-            http.newCall(request).execute().use { it.isSuccessful }
-        }.getOrDefault(false)
+        // Blocking I/O must not run on Main (see signUpAnonymously).
+        return try {
+            withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { it.isSuccessful }
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** DELETE: removes the node (web `set(ref, null)`). */
@@ -184,17 +219,27 @@ class GameSync(private val context: Context) {
             .url("$DATABASE_URL/rooms/$roomCode/$path.json?auth=$idToken")
             .delete()
             .build()
-        return runCatching {
-            http.newCall(request).execute().use { it.isSuccessful }
-        }.getOrDefault(false)
+        // Blocking I/O must not run on Main (see signUpAnonymously).
+        return try {
+            withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { it.isSuccessful }
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
-     * Joins the room as a player (web shared.js joinRoom). Returns "joined"
-     * or "full" (two players already, and this UID is not one of them).
+     * Joins the room as a player (web shared.js joinRoom). Returns "joined",
+     * "full" (two players already, and this UID is not one of them), or
+     * "error" (auth failed or the player write was rejected — never "full",
+     * so callers show the connection error instead of "room full").
+     * The web version awaits the player write and throws on failure; the
+     * native version checks putNode's result and reports it as "error".
      */
     suspend fun joinRoom(roomCode: String): String {
-        val me = uid ?: return "full"
+        if (!ensureAuth()) return "error"
+        val me = uid ?: return "error"
         val players = getNode(roomCode, "players") ?: JSONObject()
         if (players.has(me)) return "joined"
         if (players.length() >= 2) return "full"
@@ -202,7 +247,7 @@ class GameSync(private val context: Context) {
             "joinedAt",
             JSONObject().put(".sv", "timestamp"),
         ).toString()
-        putNode(roomCode, "players/$me", body)
+        if (!putNode(roomCode, "players/$me", body)) return "error"
         return "joined"
     }
 
@@ -226,13 +271,18 @@ class GameSync(private val context: Context) {
         return json.trim().toLongOrNull() ?: 0L
     }
 
-    private fun get(url: String): String? {
+    private suspend fun get(url: String): String? {
         val request = Request.Builder().url(url).get().build()
-        return runCatching {
-            http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
+        // Blocking I/O must not run on Main (see signUpAnonymously).
+        return try {
+            withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.string()
+                }
             }
-        }.getOrNull()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     companion object {

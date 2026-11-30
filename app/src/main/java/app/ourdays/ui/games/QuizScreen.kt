@@ -65,7 +65,8 @@ fun QuizScreen(roomCode: String, onBack: () -> Unit) {
         }
         joinState = when (sync.joinRoom(roomCode)) {
             "joined" -> JoinState.JOINED
-            else -> JoinState.FULL
+            "full" -> JoinState.FULL
+            else -> JoinState.ERROR
         }
         if (joinState != JoinState.JOINED) return@LaunchedEffect
         while (isActive) {

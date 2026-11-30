@@ -185,62 +185,67 @@ private fun WouldYouRatherGenres(
         lang,
         onBack,
     ) {
-        Text(
-            lang.text("Pick a genre", "একটি ধরন বেছে নাও"),
-            color = Color.White,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        Text(
-            lang.text("10 questions each — pick one together, or let fate decide.", "প্রতিটিতে ১০টি প্রশ্ন — একসাথে বেছে নাও, বা ভাগ্যের হাতে ছেড়ে দাও।"),
-            color = Color.White.copy(alpha = 0.72f),
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f),
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            items(GameQuestions.wyrGenres) { genre ->
-                Card(
-                    onClick = { onPick(genre.id) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = GameSurface2),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(genre.icon, fontSize = 24.sp)
-                        Text(
-                            genre.nameEn,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                        Text(
-                            stringResource(R.string.game_genre_count),
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 13.sp,
-                        )
+            Text(
+                lang.text("Pick a genre", "একটি ধরন বেছে নাও"),
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                lang.text("10 questions each — pick one together, or let fate decide.", "প্রতিটিতে ১০টি প্রশ্ন — একসাথে বেছে নাও, বা ভাগ্যের হাতে ছেড়ে দাও।"),
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(GameQuestions.wyrGenres) { genre ->
+                    Card(
+                        onClick = { onPick(genre.id) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = GameSurface2),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(genre.icon, fontSize = 24.sp)
+                            Text(
+                                genre.nameEn,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                            Text(
+                                stringResource(R.string.game_genre_count),
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 13.sp,
+                            )
+                        }
                     }
                 }
             }
-        }
-        Button(
-            onClick = {
-                val genres = GameQuestions.wyrGenres
-                onPick(genres[Random.nextInt(genres.size)].id)
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-        ) {
-            Text(lang.text("🎲 Surprise me", "🎲 Surprise me"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Button(
+                onClick = {
+                    val genres = GameQuestions.wyrGenres
+                    onPick(genres[Random.nextInt(genres.size)].id)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+            ) {
+                Text(lang.text("🎲 Surprise me", "🎲 Surprise me"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

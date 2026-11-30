@@ -49,6 +49,10 @@ fun NeverHaveIEverScreen(roomCode: String, onBack: () -> Unit) {
     val prompts = remember(roomCode) {
         GameQuestions.seededShuffle(GameQuestions.nhiePrompts, "$roomCode-nhie", 10)
     }
+    // Resolved here, in @Composable scope: displayFor is a plain
+    // (String, Int) -> String lambda, so it cannot call stringResource itself.
+    val haveText = stringResource(R.string.game_nhie_have)
+    val neverText = stringResource(R.string.game_nhie_never)
     SyncPickGame(
         roomCode = roomCode,
         nodeName = "nhie",
@@ -61,7 +65,7 @@ fun NeverHaveIEverScreen(roomCode: String, onBack: () -> Unit) {
         optionAValue = "have",
         optionBValue = "never",
         displayFor = { value, _ ->
-            if (value == "have") stringResource(R.string.game_nhie_have) else stringResource(R.string.game_nhie_never)
+            if (value == "have") haveText else neverText
         },
         doneText = { matches, played ->
             "You matched on $matches of $played confessions!"

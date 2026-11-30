@@ -6,20 +6,25 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.remember
@@ -230,7 +235,8 @@ private fun androidx.compose.material3.ColorScheme.withPresetBackground(preset: 
  * Akzentfarbe, Index 2 ein mittlerer Ton, Index 5 der helle Ton, der im
  * hellen Modus den App-Hintergrund färbt. Index 0 der Liste ist das
  * Standardmotiv (Weinrot): Wer nie wählt, sieht weiterhin das gewohnte Rosa,
- * weil LoveTheme Index 0 keine Tönung anwendet. */
+ * weil LoveTheme Index 0 keine Tönung anwendet. Die fünf Paletten sind die
+ * Farbtöne seiner Vorlage „Trending Colour Palette" (2026-11-30). */
 data class Preset(
     @androidx.annotation.StringRes val name: Int,
     val colors: List<Color>,
@@ -241,17 +247,17 @@ data class Preset(
 
 val Presets = listOf(
     Preset(ourdays.app.R.string.preset_default, listOf(Color(0xFF4A0B18), Color(0xFF8B1E31), Color(0xFFB03A4E), Color(0xFFD4697A), Color(0xFFEFA9B4), Color(0xFFFADADD))),
-    Preset(ourdays.app.R.string.preset_dark_green, listOf(Color(0xFF052015), Color(0xFF0A3323), Color(0xFF1B5A3C), Color(0xFF4E8F6E), Color(0xFF9CC3AC), Color(0xFFDDEBDF))),
-    Preset(ourdays.app.R.string.preset_moss_green, listOf(Color(0xFF41532A), Color(0xFF5C7038), Color(0xFF839958), Color(0xFFA9BC85), Color(0xFFC9D6AE), Color(0xFFE9EEDC))),
-    Preset(ourdays.app.R.string.preset_beige, listOf(Color(0xFF6B5E2E), Color(0xFF93864F), Color(0xFFB5A86A), Color(0xFFD3C893), Color(0xFFE9E4BC), Color(0xFFF7F4D5))),
-    Preset(ourdays.app.R.string.preset_rosy_brown, listOf(Color(0xFF6E3A32), Color(0xFF96564B), Color(0xFFB97A6E), Color(0xFFD3968C), Color(0xFFE4B8AF), Color(0xFFF6E3DE))),
-    Preset(ourdays.app.R.string.preset_midnight_green, listOf(Color(0xFF072E38), Color(0xFF105666), Color(0xFF1B7285), Color(0xFF4A9AA8), Color(0xFF93C6CE), Color(0xFFDDEEEE))),
+    Preset(ourdays.app.R.string.preset_dark_green, listOf(Color(0xFF0A3323), Color(0xFF1B4D37), Color(0xFF2E6B4F), Color(0xFF4E8F6F), Color(0xFF8FB89A), Color(0xFFD6E7D6))),
+    Preset(ourdays.app.R.string.preset_moss_green, listOf(Color(0xFF6B8A45), Color(0xFF839958), Color(0xFF8FAE6B), Color(0xFFA9C78A), Color(0xFFC8D9A6), Color(0xFFE5EED5))),
+    Preset(ourdays.app.R.string.preset_beige, listOf(Color(0xFF7B6F56), Color(0xFF9E8F6E), Color(0xFFC2B08A), Color(0xFFD9C9A8), Color(0xFFEADFC6), Color(0xFFF7F4D5))),
+    Preset(ourdays.app.R.string.preset_rosy_brown, listOf(Color(0xFF4E3A36), Color(0xFF6E4A46), Color(0xFF8F5B56), Color(0xFFA96A66), Color(0xFFC67F7A), Color(0xFFD3968C))),
+    Preset(ourdays.app.R.string.preset_midnight_green, listOf(Color(0xFF105666), Color(0xFF1F7A8C), Color(0xFF3FA7B7), Color(0xFF6EC2CD), Color(0xFFA8DEE3), Color(0xFFD6F3F6))),
 )
 
 /**
- * Ein Motiv = Farbe und Hintergrund zusammen. Eine Zeile je Motiv — Name,
- * Haupt-Farbwert und die sechs Farbtöne, wie auf der Vorlage. Ein Tipp
- * wechselt sofort in der ganzen App. Premium-Motive sind ohne Premium
+ * Ein Motiv = Farbe und Hintergrund zusammen. Eine Vorschaukarte je Motiv —
+ * Name, Haupt-Farbwert und der Verlauf aus den sechs Farbtönen, wie bei den
+ * Hintergrund-Karten. Ein Tipp wechselt sofort in der ganzen App. Premium-Motive sind ohne Premium
  * gesperrt (Tippen führt zum Einlösen); in Builds ohne Premium (GitHub/
  * F-Droid) erscheinen sie gar nicht erst. Die alten Farbschemen Rose, Ocean
  * und Forest sowie „System" stehen hier nicht mehr zur Wahl; ein bereits
@@ -303,54 +309,82 @@ fun ThemeDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.theme_title)) },
         text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                choices.forEach { choice ->
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                items(choices) { choice ->
                     val locked = choice.premium && !isPremium
-                    val selectedRow = choice == current
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = selectedRow, role = Role.RadioButton) {
+                    val selectedCard = choice == current
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        border = if (selectedCard) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+                        modifier = Modifier
+                            .aspectRatio(0.8f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .selectable(selected = selectedCard, role = Role.RadioButton) {
                                 if (locked) onLocked() else onSelect(choice.themeId, choice.presetIndex)
-                            }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            },
                     ) {
-                        RadioButton(selected = selectedRow, onClick = null)
-                        Column(
-                            Modifier
-                                .padding(start = 12.dp)
-                                .weight(1f),
-                        ) {
-                            Text(
-                                stringResource(choice.label),
-                                style = MaterialTheme.typography.titleMedium,
+                        Box {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Brush.linearGradient(choice.dots)),
                             )
-                            Text(
-                                choice.baseHex,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            choice.dots.forEach { dot ->
-                                Box(
-                                    Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(dot)
-                                        .border(
-                                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                            CircleShape,
-                                        ),
+                            // Two hearts in the middle, like the Backgrounds cards.
+                            Box(Modifier.align(Alignment.Center)) {
+                                Icon(
+                                    Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.30f),
+                                    modifier = Modifier.size(44.dp),
+                                )
+                                Icon(
+                                    Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.22f),
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .offset(x = (-14).dp, y = 6.dp),
                                 )
                             }
-                        }
-                        if (locked) {
-                            Box(Modifier.padding(start = 8.dp)) { LockedBadge() }
+                            Column(
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                                        ),
+                                    )
+                                    .padding(10.dp),
+                            ) {
+                                Text(
+                                    stringResource(choice.label),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    choice.baseHex,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            if (locked) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    LockedBadge()
+                                }
+                            }
                         }
                     }
                 }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,7 +52,7 @@ fun OurContactsScreen(settings: LoveSettings, onBack: () -> Unit) {
         SurpriseTopBar(stringResource(R.string.fun_contacts_title), onBack)
         Spacer(Modifier.height(16.dp))
         ordered.forEach { person ->
-            MissYouPersonCard(person) { id -> selected = settings.person(id) }
+            MissYouPersonCard(person, onPick = { id -> selected = settings.person(id) }, showCover = false)
         }
         Spacer(Modifier.height(72.dp))
     }
@@ -84,6 +86,12 @@ private fun ContactMessageDialog(person: Person, onDismiss: () -> Unit) {
                                 onClick = { openMessagingLink(context, url); onDismiss() },
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             ) {
+                                Icon(
+                                    messagingIcon(label),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 Text(stringResource(messagingLabelRes(label)))
                             }
                         }

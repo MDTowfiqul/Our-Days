@@ -3,6 +3,11 @@ package app.ourdays.ui
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Message
+import androidx.compose.ui.graphics.vector.ImageVector
 import ourdays.app.R
 
 /**
@@ -39,4 +44,12 @@ internal fun messagingLabelRes(label: String): Int = when (label) {
     "messenger" -> R.string.fun_send_messenger
     "telegram" -> R.string.fun_send_telegram
     else -> R.string.fun_send_share
+}
+
+/** Icon je Messaging-App für die Knöpfe (WhatsApp = Sprechblase, Messenger = Nachricht, Telegram = Papierflieger). */
+internal fun messagingIcon(label: String): ImageVector = when (label) {
+    "whatsapp" -> Icons.Rounded.Chat
+    "messenger" -> Icons.Rounded.Message
+    "telegram" -> Icons.AutoMirrored.Rounded.Send
+    else -> Icons.AutoMirrored.Rounded.Send
 }

@@ -678,18 +678,19 @@ private fun MissYouPeoplePicker(
     }
 }
 
-/** Eine Person als Karte: Titelbild oben, rundes Profilfoto, Name, Beziehung, Beschreibung. Auch von der Kontakte-Seite genutzt. */
+/** Eine Person als Karte: Titelbild oben, rundes Profilfoto, Name, Beziehung, Beschreibung. Auch von der Kontakte-Seite genutzt — dort ohne Titelbild ([showCover] = false), nur das Profilfoto. */
 @Composable
 internal fun MissYouPersonCard(
     person: app.ourdays.data.Person,
     onPick: (String) -> Unit,
+    showCover: Boolean = true,
 ) {
     val cover = person.coverPhoto?.let { java.io.File(it) }?.takeIf { it.exists() }
     val photo = person.profilePhoto?.let { java.io.File(it) }?.takeIf { it.exists() }
     val funType = funTypeForPerson(person)
     val content: @Composable () -> Unit = {
         Column {
-            if (cover != null) {
+            if (showCover && cover != null) {
                 coil3.compose.AsyncImage(
                     model = cover,
                     contentDescription = null,

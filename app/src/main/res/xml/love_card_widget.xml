@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Round 3 Love card: half height (1 row), resizable in all directions -->
+<!-- Round 4 Love card: two rows, resizable in all directions -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_r3_love_description"
     android:previewLayout="@layout/widget_preview_r3_love"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="180dp"
-    android:minHeight="80dp"
+    android:minHeight="160dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="56dp"
     android:targetCellWidth="4"
-    android:targetCellHeight="1"
+    android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="3600000"
     android:widgetCategory="home_screen" />

@@ -64,6 +64,12 @@ fun WouldYouRatherScreen(roomCode: String, onBack: () -> Unit) {
     val lang = rememberGameLang()
     var joinState by remember { mutableStateOf(JoinState.LOADING) }
     var node by remember { mutableStateOf<JSONObject?>(null) }
+    // Solo mode (round 4): play alone on this phone, no partner needed.
+    // The genre and the round counter stay local; nothing is written to RTDB.
+    var solo by remember { mutableStateOf(false) }
+    var soloGenreId by remember { mutableStateOf<String?>(null) }
+    var soloRound by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    var genreError by remember { mutableStateOf(false) }
 
     LaunchedEffect(roomCode) {
         if (!sync.ensureAuth()) {
@@ -82,9 +88,9 @@ fun WouldYouRatherScreen(roomCode: String, onBack: () -> Unit) {
         }
     }
 
-    val genreId = node?.optStringOrNull("genre")
+    val genreId = if (solo) soloGenreId else node?.optStringOrNull("genre")
     val genre = GameQuestions.wyrGenres.firstOrNull { it.id == genreId }
-    val round = node?.optInt("round", 1) ?: 1
+    val round = if (solo) soloRound else node?.optInt("round", 1) ?: 1
 
     when (joinState) {
         JoinState.LOADING -> GameScaffold(
@@ -107,17 +113,29 @@ fun WouldYouRatherScreen(roomCode: String, onBack: () -> Unit) {
         ) { GameMessage(stringResource(R.string.game_room_full), onBack) }
         JoinState.JOINED -> {
             if (genre == null) {
-                WouldYouRatherGenres(lang, onBack) { picked ->
-                    scope.launch {
-                        sync.putNode(
-                            roomCode,
-                            "wyr",
-                            JSONObject().put("round", 1).put("genre", picked).toString(),
-                        )
-                    }
-                }
+                WouldYouRatherGenres(
+                    lang,
+                    onBack,
+                    solo = solo,
+                    sendError = genreError,
+                    onPick = { picked ->
+                        if (solo) {
+                            soloGenreId = picked
+                        } else {
+                            scope.launch {
+                                val ok = sync.putNode(
+                                    roomCode,
+                                    "wyr",
+                                    JSONObject().put("round", 1).put("genre", picked).toString(),
+                                )
+                                genreError = !ok
+                            }
+                        }
+                    },
+                    onPlayAlone = { solo = true },
+                )
             } else if (round > genre.questions.size) {
-                val score = countWyrMatches(node)
+                val score = if (solo) 0 to 0 else countWyrMatches(node)
                 GameScaffold(
                     stringResource(R.string.game_wyr),
                     "",
@@ -125,13 +143,24 @@ fun WouldYouRatherScreen(roomCode: String, onBack: () -> Unit) {
                     onBack,
                 ) {
                     GameDoneScreen(
-                        scoreText = lang.text(
-                            "You matched on ${score.first} of ${score.second} questions!",
-                            "তোমরা ${score.second}টি প্রশ্নের মধ্যে ${score.first}টিতে মিলেছ!",
-                        ),
+                        scoreText = if (solo) {
+                            lang.text(
+                                "You answered all ${genre.questions.size} questions!",
+                                "তুমি সব ${genre.questions.size}টি প্রশ্নের উত্তর দিয়েছ!",
+                            )
+                        } else {
+                            lang.text(
+                                "You matched on ${score.first} of ${score.second} questions!",
+                                "তোমরা ${score.second}টি প্রশ্নের মধ্যে ${score.first}টিতে মিলেছ!",
+                            )
+                        },
                         onPlayAgain = {
-                            scope.launch {
-                                sync.putNode(roomCode, "wyr", JSONObject().put("round", 1).toString())
+                            if (solo) {
+                                soloRound = 1
+                            } else {
+                                scope.launch {
+                                    sync.putNode(roomCode, "wyr", JSONObject().put("round", 1).toString())
+                                }
                             }
                         },
                         onBack = onBack,
@@ -145,9 +174,11 @@ fun WouldYouRatherScreen(roomCode: String, onBack: () -> Unit) {
                     round = round,
                     total = genre.questions.size,
                     question = genre.questions[round - 1],
-                    node = node,
+                    node = if (solo) null else node,
                     lang = lang,
                     onBack = onBack,
+                    solo = solo,
+                    onSoloNext = { soloRound++ },
                 )
             }
         }
@@ -178,7 +209,10 @@ private fun countWyrMatches(node: JSONObject?): Pair<Int, Int> {
 private fun WouldYouRatherGenres(
     lang: GameLangState,
     onBack: () -> Unit,
+    solo: Boolean = false,
+    sendError: Boolean = false,
     onPick: (String) -> Unit,
+    onPlayAlone: () -> Unit = {},
 ) {
     GameScaffold(
         stringResource(R.string.game_wyr),
@@ -198,12 +232,17 @@ private fun WouldYouRatherGenres(
                 modifier = Modifier.padding(top = 16.dp),
             )
             Text(
-                lang.text("10 questions each — pick one together, or let fate decide.", "প্রতিটিতে ১০টি প্রশ্ন — একসাথে বেছে নাও, বা ভাগ্যের হাতে ছেড়ে দাও।"),
+                if (solo) {
+                    lang.text("Playing alone — just you, no partner needed.", "একা খেলছ — শুধু তুমি, সঙ্গী লাগবে না।")
+                } else {
+                    lang.text("10 questions each — pick one together, or let fate decide.", "প্রতিটিতে ১০টি প্রশ্ন — একসাথে বেছে নাও, বা ভাগ্যের হাতে ছেড়ে দাও।")
+                },
                 color = Color.White.copy(alpha = 0.72f),
                 fontSize = 15.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
+            if (sendError) SendErrorLine(lang)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -243,9 +282,19 @@ private fun WouldYouRatherGenres(
                 colors = ButtonDefaults.buttonColors(containerColor = GamePink),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 16.dp),
             ) {
                 Text(lang.text("🎲 Surprise me", "🎲 Surprise me"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (!solo) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onPlayAlone,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 16.dp),
+                ) {
+                    Text(lang.text("Play alone", "একা খেলো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
             }
         }
     }
@@ -262,18 +311,25 @@ private fun WouldYouRatherPlay(
     node: JSONObject?,
     lang: GameLangState,
     onBack: () -> Unit,
+    solo: Boolean = false,
+    onSoloNext: () -> Unit = {},
 ) {
     val sync = rememberGameSync()
     val scope = rememberCoroutineScope()
     var pickSent by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf(false) }
+    // Solo mode: the pick stays on this phone and reveals at once.
+    var soloPick by remember(round) { mutableStateOf<String?>(null) }
     LaunchedEffect(round, genreId) { pickSent = false }
 
     // Picks come ONLY from the polled RTDB node — never from local tap state.
+    // (Solo mode is the exception: there is no partner, so the local pick
+    // is the whole game.)
     val answers = node?.optJSONObject(round.toString())?.optJSONObject("answers")
     val myUid = sync.uid
-    val myPick: String? = if (myUid != null) answers?.optStringOrNull(myUid) else null
+    val myPick: String? = if (solo) soloPick else if (myUid != null) answers?.optStringOrNull(myUid) else null
     var theirPick: String? = null
-    if (answers != null) {
+    if (!solo && answers != null) {
         val uids = answers.keys()
         while (uids.hasNext()) {
             val u = uids.next()
@@ -281,10 +337,15 @@ private fun WouldYouRatherPlay(
         }
     }
     // THE render gate: nothing of the partner's pick is shown until both exist.
-    val revealed = myPick != null && theirPick != null
-    val picksA = (if (myPick == "a") 1 else 0) + (if (theirPick == "a") 1 else 0)
-    val pctA = if (revealed) picksA * 50 else null
-    val pctB = if (revealed) (2 - picksA) * 50 else null
+    // Solo: the reveal happens on my own pick.
+    val revealed = if (solo) myPick != null else myPick != null && theirPick != null
+    val picksA = if (solo) {
+        if (myPick == "a") 1 else 0
+    } else {
+        (if (myPick == "a") 1 else 0) + (if (theirPick == "a") 1 else 0)
+    }
+    val pctA = if (revealed) (if (solo) picksA * 100 else picksA * 50) else null
+    val pctB = if (revealed) (if (solo) (1 - picksA) * 100 else (2 - picksA) * 50) else null
 
     val textA = lang.text(question.enA, question.bnA)
     val textB = lang.text(question.enB, question.bnB)
@@ -314,14 +375,20 @@ private fun WouldYouRatherPlay(
                 text = textA,
                 gradient = OptionGradientA,
                 letter = "A",
-                enabled = myPick == null && !pickSent,
+                enabled = if (solo) soloPick == null else myPick == null && !pickSent,
                 revealed = revealed,
                 isMyPick = myPick == "a",
                 pickPercent = pctA,
                 onClick = {
-                    pickSent = true
-                    scope.launch {
-                        sync.putNode(roomCode, "wyr/$round/answers/$myUid", "\"a\"")
+                    if (solo) {
+                        soloPick = "a"
+                    } else {
+                        pickSent = true
+                        sendError = false
+                        scope.launch {
+                            val ok = sync.putNode(roomCode, "wyr/$round/answers/$myUid", "\"a\"")
+                            if (!ok) { pickSent = false; sendError = true }
+                        }
                     }
                 },
             )
@@ -335,21 +402,49 @@ private fun WouldYouRatherPlay(
                 text = textB,
                 gradient = OptionGradientB,
                 letter = "B",
-                enabled = myPick == null && !pickSent,
+                enabled = if (solo) soloPick == null else myPick == null && !pickSent,
                 revealed = revealed,
                 isMyPick = myPick == "b",
                 pickPercent = pctB,
                 onClick = {
-                    pickSent = true
-                    scope.launch {
-                        sync.putNode(roomCode, "wyr/$round/answers/$myUid", "\"b\"")
+                    if (solo) {
+                        soloPick = "b"
+                    } else {
+                        pickSent = true
+                        sendError = false
+                        scope.launch {
+                            val ok = sync.putNode(roomCode, "wyr/$round/answers/$myUid", "\"b\"")
+                            if (!ok) { pickSent = false; sendError = true }
+                        }
                     }
                 },
             )
-            if (myPick != null && !revealed) {
+            if (sendError) SendErrorLine(lang)
+            if (myPick != null && !revealed && !solo) {
                 WaitingLine(lang.text("You picked — waiting for your partner…", "তুমি বেছে নিয়েছ — সঙ্গীর উত্তরের অপেক্ষায়…"))
             }
-            if (revealed) {
+            if (revealed && solo) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "${lang.text("You picked: ", "তুমি বেছে নিয়েছ: ")}${if (myPick == "a") textA else textB}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 17.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 20.dp),
+                    )
+                    Button(
+                        onClick = onSoloNext,
+                        colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+                        modifier = Modifier.padding(top = 20.dp),
+                    ) {
+                        Text(lang.text("Next →", "পরেরটি →"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (revealed && !solo) {
                 RevealBlock(
                     match = myPick == theirPick,
                     lang = lang,
@@ -360,7 +455,8 @@ private fun WouldYouRatherPlay(
                     votesText = stringResource(R.string.game_votes_two),
                     onNext = {
                         scope.launch {
-                            sync.putNode(roomCode, "wyr/round", (round + 1).toString())
+                            val ok = sync.putNode(roomCode, "wyr/round", (round + 1).toString())
+                            if (!ok) sendError = true
                         }
                     },
                 )

@@ -66,6 +66,38 @@ class PeopleTest {
     }
 
     @Test
+    fun codecKeepsPersonProfile() {
+        // Round 4: relationship, gender, description, photos, "this is
+        // me" and messaging links all survive a codec round trip.
+        val person = Person(
+            id = "a",
+            name = "Ainon",
+            pronouns = "she/her",
+            birthday = LocalDate.of(2000, 5, 11),
+            relation = PersonRelation.PARTNER,
+            relationLabel = "Wife",
+            gender = "female",
+            description = "My favourite person in the world.",
+            profilePhoto = "/files/persons/person_a_profile_1.jpg",
+            coverPhoto = "/files/persons/person_a_cover_1.jpg",
+            isUser = false,
+            whatsapp = "+8801712345678",
+            messenger = "ainon",
+            telegram = "ainon",
+        )
+        val decoded = PeopleCodec.decodePeople(PeopleCodec.encodePeople(listOf(person)))
+        assertEquals(listOf(person), decoded)
+        val me = person.copy(id = "me", name = "Towfiqul", isUser = true, whatsapp = "")
+        assertEquals(listOf(me), PeopleCodec.decodePeople(PeopleCodec.encodePeople(listOf(me))))
+        // Messaging links keep their order and skip blanks.
+        assertEquals(
+            listOf("whatsapp" to "+8801712345678", "messenger" to "ainon", "telegram" to "ainon"),
+            decoded!!.first().messagingLinks,
+        )
+        assertEquals(listOf("messenger" to "ainon", "telegram" to "ainon"), me.messagingLinks)
+    }
+
+    @Test
     fun sanitizeDropsBrokenRelationships() {
         val (people, rels) = PeopleCodec.sanitize(
             poly.people,

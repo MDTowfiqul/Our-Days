@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fun rebuild round 3 (items 5 + 6 + 7) — all new strings live here, so
+  res/values/strings.xml is never touched. English only; Bengali falls back
+  to English. No emojis in any of these strings.
+-->
+<resources>
+    <!-- Item 7: "Miss-you note" is now "Miss You" everywhere in Fun -->
+    <string name="fun_miss_you_title">Miss You</string>
+    <string name="fun_miss_you_pick_person">Who do you miss?</string>
+    <string name="fun_miss_you_person">Missing %1$s</string>
+    <string name="fun_miss_you_sub">How long it\'s been, and a little love</string>
+
+    <!-- Item 6: sender customises, partner opens the plan and chooses -->
+    <string name="fun_r3_plan_date_sub">Pick a time and food — your partner opens the plan and chooses</string>
+    <string name="fun_r3_plan_trip_sub">Pick a place and a date — your partner opens the plan and chooses</string>
+    <string name="fun_r3_plan_partner_chooses">Your partner opens the plan link and chooses there — you just customise and send it.</string>
+
+    <!-- Item 7: Miss You plans go out as the finished plan, with no game box -->
+    <string name="fun_r3_miss_you_direct_note">Sent as it is — no game box, just the finished plan.</string>
+    <string name="fun_r3_miss_you_send_plan">Send the plan</string>
+</resources>

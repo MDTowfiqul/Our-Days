@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import app.ourdays.data.MomentFilter
 import app.ourdays.data.MomentCalendar
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -123,6 +122,13 @@ fun MomentsScreen(
     onAdd: (String?) -> Unit,
     onOpen: (Moment) -> Unit,
     onNewestFirst: (Boolean) -> Unit = {},
+    /**
+     * Pick mode (from the Special moment widget): tapping a moment chooses
+     * it for the widget instead of opening it.
+     */
+    pickMode: Boolean = false,
+    onPick: (Moment) -> Unit = {},
+    onPickCancel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Mit mehreren Beziehungen steht an jedem Eintrag, zu wem er gehört
@@ -162,6 +168,8 @@ fun MomentsScreen(
     val timeline = if (settings.newestFirst) entries.asReversed() else entries
     // Galerie: alle Fotos der (gefilterten) Momente, in derselben Reihenfolge wie die Zeitleiste
     val galleryPhotos = MomentGallery.photos(shown, settings.newestFirst)
+    // Im Auswahl-Modus wählt ein Tipp den Moment für das Widget, statt ihn zu öffnen
+    val open: (Moment) -> Unit = if (pickMode) onPick else onOpen
 
     Column(
         Modifier
@@ -186,6 +194,34 @@ fun MomentsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
         )
+
+        if (pickMode) {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        stringResource(R.string.widget_r3_special_pick_title),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        if (moments.isEmpty()) {
+                            stringResource(R.string.widget_r3_special_no_moments)
+                        } else {
+                            stringResource(R.string.widget_r3_special_pick_hint)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onPickCancel) { Text(stringResource(R.string.cancel)) }
+                    }
+                }
+            }
+        }
 
         if (moments.isEmpty()) {
             Card(
@@ -336,12 +372,12 @@ fun MomentsScreen(
                     anniversaries = MomentCalendar.anniversaries(shown, month),
                     onMonth = { monthIndex += it },
                     onToday = { monthIndex = today.year * 12 + today.monthValue - 1 },
-                    onOpen = onOpen,
+                    onOpen = open,
                 )
             }
             view == 2 && moments.isNotEmpty() -> {
                 SortToggle(galleryPhotos.size, settings.newestFirst, onNewestFirst)
-                GalleryView(galleryPhotos, onOpen)
+                GalleryView(galleryPhotos, open)
             }
             else -> {
                 SortToggle(timeline.size, settings.newestFirst, onNewestFirst)
@@ -351,7 +387,7 @@ fun MomentsScreen(
                         today = today,
                         isFirst = index == 0,
                         isLast = index == timeline.lastIndex,
-                        onClick = (entry as? TimelineEntry.Saved)?.let { { onOpen(it.moment) } },
+                        onClick = (entry as? TimelineEntry.Saved)?.let { { open(it.moment) } },
                         relative = relativeText(context, entry.date, today),
                     )
                 }
@@ -593,7 +629,6 @@ private fun ColumnScope.SortToggle(count: Int, newestFirst: Boolean, onNewestFir
 }
 
 /** Galerie: alle Fotos aller Momente im Raster; Tipp öffnet den Moment zum Foto */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GalleryView(photos: List<GalleryPhoto>, onOpen: (Moment) -> Unit) {
     if (photos.isEmpty()) {
@@ -608,23 +643,30 @@ private fun GalleryView(photos: List<GalleryPhoto>, onOpen: (Moment) -> Unit) {
         )
         return
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Drei Spalten, jede Zelle quadratisch und gleich groß
-        val cell = (maxWidth - 16.dp) / 3
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            photos.forEach { photo ->
-                AsyncImage(
-                    model = File(photo.path),
-                    contentDescription = photo.moment.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(cell)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onOpen(photo.moment) },
-                )
+    // Drei Spalten, jede Zelle quadratisch und gleich groß: Zeilen aus je drei
+    // gewichteten Zellen füllen die volle Breite. Ein FlowRow mit exakt
+    // berechneter Zellbreite ist durch Rundung auf zwei Spalten umgebrochen
+    // und hat rechts leeren Platz gelassen.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        photos.chunked(3).forEach { rowPhotos ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowPhotos.forEach { photo ->
+                    AsyncImage(
+                        model = File(photo.path),
+                        contentDescription = photo.moment.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onOpen(photo.moment) },
+                    )
+                }
+                // Letzte Zeile: leere Zellen halten die Fotos linksbündig
+                repeat(3 - rowPhotos.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

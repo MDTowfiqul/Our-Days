@@ -6,7 +6,7 @@ import android.content.Intent
 import app.ourdays.data.AutoBackup
 import app.ourdays.data.LoveRepository
 import app.ourdays.update.UpdateChecker
-import app.ourdays.widget.LoveWidget
+import app.ourdays.widget.WidgetRefresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,7 +29,7 @@ class DailyReceiver : BroadcastReceiver() {
                         Notifier.show(app, due.first, due.second)
                     }
                 }
-                LoveWidget.refresh(app)
+                WidgetRefresh.refreshAll(app)
                 // Wöchentliche automatische Sicherung, falls ein Ordner gewählt ist
                 if (settings.onboardingDone) runCatching { AutoBackup.runIfDue(app) }
                 if (intent.action == DailyScheduler.ACTION_MIDNIGHT) {

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Round 3 widgets (November 2026): exactly four half-height widgets.
+         English only; the old widget strings live in strings_polish_widgets.xml. -->
+    <string name="widget_r3_love_name">Love card</string>
+    <string name="widget_r3_love_description">Your names and days together, half height</string>
+    <string name="widget_r3_live_name">Live counter</string>
+    <string name="widget_r3_live_description">Days together with the Live breakdown</string>
+    <string name="widget_r3_moments_name">Moments</string>
+    <string name="widget_r3_moments_description">Step through your moments and add a new one</string>
+    <string name="widget_r3_special_name">Special moment</string>
+    <string name="widget_r3_special_description">Count down to a special day you choose</string>
+
+    <string name="widget_r3_add">Add</string>
+    <string name="widget_r3_previous_moment">Previous moment</string>
+    <string name="widget_r3_next_moment">Next moment</string>
+
+    <string name="widget_r3_special_empty">Pick a special moment</string>
+    <string name="widget_r3_special_empty_hint">Tap to choose a day to count down to</string>
+
+    <string name="widget_r3_special_pick_title">Choose a special moment</string>
+    <string name="widget_r3_special_pick_hint">Tap a moment to count down to it in the widget</string>
+    <string name="widget_r3_special_picked">Widget will count down to %1$s</string>
+    <string name="widget_r3_special_no_moments">Add a moment first, then pick it here</string>
+</resources>

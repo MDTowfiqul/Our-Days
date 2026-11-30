@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Strings for the Home screen settings + widget picker (Fun rebuild round 2).
+    Kept in their own file so strings.xml stays untouched.
+-->
+<resources>
+    <!-- Show/hide the whole Fun tab (next to "Show moments" / "Show live counter") -->
+    <string name="fun_show">Show fun</string>
+    <string name="fun_show_summary">Games, Focus and Watch together on the home screen. Hiding it keeps your Fun data.</string>
+
+    <!-- In-app widget picker: swipe through all widgets and pin the one you want -->
+    <string name="widget_picker_title">Choose a widget</string>
+    <string name="widget_picker_add">Add to home screen</string>
+    <string name="widget_picker_live_note">Preview with your real numbers</string>
+    <string name="widget_picker_page">%1$d of %2$d</string>
+</resources>

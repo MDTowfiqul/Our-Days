@@ -4,15 +4,21 @@ import android.accounts.AccountManager
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Cloud
@@ -590,7 +596,21 @@ fun CloudBackupScreen(
             onDismissRequest = { showHelp = false },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } },
             title = { Text(stringResource(R.string.cloud_howto)) },
-            text = { Text(stringResource(R.string.cloud_howto_telegram)) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(stringResource(R.string.cloud_guide_intro), style = MaterialTheme.typography.bodyMedium)
+                    TelegramBackupGuideStep(1, stringResource(R.string.cloud_guide_step1_title), stringResource(R.string.cloud_guide_step1_text))
+                    TelegramBackupGuideStep(2, stringResource(R.string.cloud_guide_step2_title), stringResource(R.string.cloud_guide_step2_text))
+                    TelegramBackupGuideStep(3, stringResource(R.string.cloud_guide_step3_title), stringResource(R.string.cloud_guide_step3_text))
+                    TelegramBackupGuideStep(4, stringResource(R.string.cloud_guide_step4_title), stringResource(R.string.cloud_guide_step4_text))
+                    TelegramBackupGuideStep(5, stringResource(R.string.cloud_guide_step5_title), stringResource(R.string.cloud_guide_step5_text))
+                    TelegramBackupGuideStep(6, stringResource(R.string.cloud_guide_step6_title), stringResource(R.string.cloud_guide_step6_text))
+                    Text(stringResource(R.string.cloud_guide_tip), style = MaterialTheme.typography.bodyMedium)
+                }
+            },
         )
     }
 
@@ -701,6 +721,29 @@ fun CloudBackupScreen(
             title = { Text(stringResource(R.string.cloud_restore_delete_title)) },
             text = { Text(stringResource(R.string.cloud_restore_delete_warning)) },
         )
+    }
+}
+
+/** One numbered step of the Telegram backup guide — same look as the sync guide (GuideScreen). */
+@Composable
+private fun TelegramBackupGuideStep(number: Int, title: String, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                number.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

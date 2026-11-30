@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Days — Two Truths and a Lie</title>
+<meta name="description" content="Spot the lie your partner wrote. Play live with your partner.">
+<meta name="theme-color" content="#0F0C20">
+<style>
+  :root {
+    --bg: #0F0C20;
+    --surface: #17142B;
+    --surface-2: #1E1938;
+    --border: rgba(255, 255, 255, .12);
+    --border-strong: rgba(255, 255, 255, .18);
+    --text: #fff;
+    --text-2: rgba(255, 255, 255, .72);
+    --text-3: rgba(255, 255, 255, .55);
+    --accent: #FF4D8D;
+    --accent-soft: rgba(255, 77, 141, .16);
+    --accent-text: #FFB2B9;
+    --gold: #FFB703;
+    --gold-soft: rgba(255, 183, 3, .16);
+    --gold-text: #F5C86B;
+    --green: #4CAF50;
+    --green-soft: rgba(76, 175, 80, .18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px 16px;
+  }
+  .card {
+    width: 100%; max-width: 480px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+  .top .btns { display: flex; gap: 8px; }
+  .top button {
+    font: inherit; font-size: 14px; font-weight: 600;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .progress { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); margin-top: 16px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 20px 0 0; }
+  .about { color: var(--gold-text); font-size: 15px; margin: 10px 0 0; font-weight: 600; }
+  .hint { color: var(--text-2); font-size: 15px; margin: 10px 0 0; line-height: 1.5; }
+  .write { margin-top: 20px; display: grid; gap: 12px; text-align: left; }
+  .stmt-row { display: grid; gap: 6px; }
+  .stmt-row input {
+    font: inherit; font-size: 16px; color: var(--text);
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px; padding: 14px; width: 100%;
+  }
+  .stmt-row input:focus { outline: none; border-color: var(--accent); }
+  .lie-btn {
+    font: inherit; font-size: 14px; font-weight: 600; justify-self: start;
+    background: rgba(255, 255, 255, .06); color: var(--text-2);
+    border: 1px solid var(--border-strong); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .lie-btn.picked { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-text); }
+  .error { color: #FF8A8A; font-size: 14px; margin-top: 12px; }
+  .opts { margin-top: 24px; display: grid; gap: 12px; }
+  .opt {
+    font: inherit; font-size: 17px; font-weight: 600; text-align: left;
+    background: rgba(255, 255, 255, .06);
+    border: 2px solid var(--border-strong);
+    color: var(--text); border-radius: 16px; padding: 18px;
+    cursor: pointer; width: 100%;
+  }
+  .opt:active { background: rgba(255, 255, 255, .12); }
+  .opt:disabled { cursor: default; }
+  /* Secret until both reveal: the lie is never marked before the guess. */
+  .opt.lie { border-color: var(--gold); background: var(--gold-soft); }
+  .opt.guessed { border-color: var(--accent); background: var(--accent-soft); }
+  .opt.right { border-color: var(--green); background: var(--green-soft); }
+  .wait { color: var(--accent-text); margin-top: 20px; font-size: 16px; }
+  .result { font-size: 22px; margin-top: 20px; }
+  .names { margin-top: 8px; font-size: 15px; color: var(--text-2); line-height: 1.7; }
+  .names b { color: var(--text); }
+  .next, .again, .submit {
+    font: inherit; font-size: 18px; font-weight: 600;
+    background: var(--accent); color: #fff; border: 0; border-radius: 12px;
+    padding: 14px 28px; cursor: pointer; margin-top: 24px;
+  }
+  .score { font-size: 18px; margin-top: 16px; color: var(--gold-text); line-height: 1.7; }
+  .foot { margin-top: 28px; font-size: 13px; color: var(--text-3); }
+  .foot a { color: var(--accent-text); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="top"><span id="roundLabel"></span><button id="langBtn" type="button">বাংলা</button></div>
+  <div class="progress hidden" id="progressWrap"><div id="progressFill"></div></div>
+  <div id="loading">
+    <h1>🎭</h1>
+    <p class="wait" id="loadingText">Joining your room…</p>
+  </div>
+  <div id="noRoom" class="hidden">
+    <h1>🥺</h1>
+    <p class="wait">Open this game from the Our Days app to play together — the room code comes from your pairing.</p>
+  </div>
+  <div id="full" class="hidden">
+    <h1>👥</h1>
+    <p class="wait">This room already has two players. Open the game from your own pairing to play together.</p>
+  </div>
+  <div id="waiting" class="hidden">
+    <h1>⏳</h1>
+    <p class="wait" id="waitingPartnerText">Waiting for your partner to join…</p>
+  </div>
+  <div id="play" class="hidden">
+    <p class="about" id="aboutLabel"></p>
+    <div id="writeBox" class="hidden">
+      <p class="hint">Write two truths and one lie about yourself. Tap “This is the lie” under the lie — your partner must not see which one it is.</p>
+      <div class="write" id="writeRows"></div>
+      <p class="error hidden" id="writeError">Write all three, and mark one as the lie.</p>
+      <button class="submit" id="submitBtn" type="button">Send to partner →</button>
+    </div>
+    <div id="guessBox" class="hidden">
+      <p class="hint">Your partner wrote these. Which one is the lie?</p>
+      <div class="opts" id="opts"></div>
+      <p class="wait hidden" id="waitingText">Waiting for the other answer…</p>
+      <div id="reveal" class="hidden">
+        <p class="result" id="resultText"></p>
+        <p class="names" id="namesText"></p>
+        <button class="next hidden" id="nextBtn" type="button">Next →</button>
+      </div>
+    </div>
+    <div id="waitWriteBox" class="hidden">
+      <h1>✍️</h1>
+      <p class="wait">Your partner is writing two truths and a lie…</p>
+    </div>
+  </div>
+  <div id="done" class="hidden">
+    <h1>🎉</h1>
+    <p class="score" id="scoreText"></p>
+    <button class="again" id="againBtn" type="button">Play again</button>
+  </div>
+  <p class="foot">Made with <a href="https://mdtowfiqul.github.io/Our-Days/">Our Days</a> ♥</p>
+</main>
+<script>
+  // Report script-load errors INTO the page so they are visible without DevTools.
+  window.__gameError = null;
+  window.addEventListener("error", function (e) {
+    window.__gameError = String((e && e.message) || (e && e.error) || e);
+    var el = document.getElementById("loadingText");
+    if (el) el.textContent = "Start failed: " + window.__gameError;
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e && e.reason;
+    window.__gameError = String((r && r.message) || r);
+    var el = document.getElementById("loadingText");
+    if (el) el.textContent = "Start failed: " + window.__gameError;
+  });
+</script>
+<script type="module">
+import { roomCodeFromUrl, waitForAuth, joinRoom, roomRef } from "../shared.js?v=2";
+import { set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+var ROUNDS = 6; // 3 rounds each as storyteller
+var room = roomCodeFromUrl();
+var __memStore = {};
+function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return __memStore[k] || null; } }
+function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { __memStore[k] = v; } }
+var lang = storeGet("tt-lang") || "en";
+var uid = null;
+var players = []; // sorted UIDs; round r is told by players[(r - 1) % 2]
+var round = 1;
+var statements = null; // [s1, s2, s3] once the storyteller sends them
+var lie = null;        // index the storyteller marked as the lie
+var guess = null;      // index the partner guessed
+var liePick = null;    // storyteller's local lie selection before sending
+var writeBuiltFor = 0; // round the write rows were last built for (never rebuild mid-typing)
+
+var el = function (id) { return document.getElementById(id); };
+function show(id) { ["loading", "noRoom", "full", "waiting", "play", "done"].forEach(function (x) { el(x).classList.toggle("hidden", x !== id); }); }
+function t(en, bn) { return lang === "bn" ? bn : en; }
+function tellerUid() { return players.length === 2 ? players[(round - 1) % 2] : null; }
+function iAmTeller() { return tellerUid() === uid; }
+
+function renderLang() {
+  window.__gameBooted = true;
+  el("langBtn").textContent = lang === "bn" ? "English" : "বাংলা";
+  el("roundLabel").textContent = t("Round ", "রাউন্ড ") + round + " / " + ROUNDS;
+  el("loadingText").textContent = t("Joining your room…", "রুমে যোগ দিচ্ছি…");
+  el("waitingPartnerText").textContent = t("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…");
+  el("waitingText").textContent = t("Waiting for the other answer…", "অন্য উত্তরের অপেক্ষায়…");
+  el("nextBtn").textContent = t("Next →", "পরেরটি →");
+  el("againBtn").textContent = t("Play again", "আবার খেলো");
+  el("progressWrap").classList.remove("hidden");
+  el("progressFill").style.width = Math.round(((round - 1) / ROUNDS) * 100) + "%";
+  renderRound();
+}
+
+function renderRound() {
+  if (players.length !== 2) return;
+  el("aboutLabel").textContent = iAmTeller()
+    ? "Your turn — write two truths and a lie."
+    : "Your partner's turn — get ready to spot the lie.";
+  var sent = statements !== null;
+  el("writeBox").classList.toggle("hidden", !(iAmTeller() && !sent));
+  el("waitWriteBox").classList.toggle("hidden", !(!iAmTeller() && !sent));
+  el("guessBox").classList.toggle("hidden", !(!iAmTeller() && sent));
+  if (iAmTeller() && !sent) {
+    // Build the inputs once per round; later renders must not wipe typed text.
+    if (writeBuiltFor !== round) { liePick = null; buildWriteRows(); writeBuiltFor = round; }
+  }
+  if (!iAmTeller() && sent) buildGuessOptions();
+}
+
+function buildWriteRows() {
+  var box = el("writeRows");
+  box.innerHTML = "";
+  for (var i = 0; i < 3; i++) {
+    (function (i) {
+      var row = document.createElement("div");
+      row.className = "stmt-row";
+      var input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 120;
+      input.placeholder = "Statement " + (i + 1);
+      input.id = "stmt-" + i;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lie-btn" + (liePick === i ? " picked" : "");
+      btn.textContent = liePick === i ? "★ This is the lie" : "This is the lie";
+      btn.addEventListener("click", function () {
+        liePick = i;
+        // Toggle only the buttons — never rebuild the inputs (typed text stays).
+        var btns = box.querySelectorAll(".lie-btn");
+        btns.forEach(function (b, j) {
+          b.classList.toggle("picked", j === i);
+          b.textContent = j === i ? "★ This is the lie" : "This is the lie";
+        });
+      });
+      row.appendChild(input);
+      row.appendChild(btn);
+      box.appendChild(row);
+    })(i);
+  }
+}
+
+function buildGuessOptions() {
+  var box = el("opts");
+  box.innerHTML = "";
+  var revealed = lie !== null && guess !== null;
+  statements.forEach(function (s, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "opt";
+    b.textContent = s;
+    b.disabled = !uid || guess !== null;
+    // SECRET UNTIL BOTH REVEAL: the lie is only marked after the guess lands.
+    if (revealed) {
+      if (i === lie && i === guess) b.classList.add("right");
+      else if (i === lie) b.classList.add("lie");
+      else if (i === guess) b.classList.add("guessed");
+    }
+    b.addEventListener("click", function () { pickGuess(i); });
+    box.appendChild(b);
+  });
+  el("waitingText").classList.toggle("hidden", !(guess !== null && !revealed));
+  el("reveal").classList.toggle("hidden", !revealed);
+  if (revealed) {
+    var correct = lie === guess;
+    el("resultText").textContent = correct
+      ? t("✅ Correct! +1 point", "✅ ঠিক! +১ পয়েন্ট")
+      : "Not quite — the lie was #" + (lie + 1) + ".";
+    el("namesText").innerHTML = "";
+    var line = document.createElement("div");
+    var label = document.createElement("b");
+    label.textContent = "The lie was: ";
+    line.appendChild(label);
+    line.appendChild(document.createTextNode(statements[lie]));
+    el("namesText").appendChild(line);
+    el("nextBtn").classList.remove("hidden");
+  } else {
+    el("nextBtn").classList.add("hidden");
+  }
+}
+
+function scores(tt) {
+  var pts = {};
+  Object.keys(tt || {}).forEach(function (k) {
+    if (k === "round") return;
+    var node = tt[k] || {};
+    if (node.lie === undefined || node.lie === null || node.guess === undefined || node.guess === null) return;
+    var r = parseInt(k, 10);
+    var teller = players[(r - 1) % 2];
+    var guesser = players.find(function (u) { return u !== teller; });
+    if (guesser && node.lie === node.guess) pts[guesser] = (pts[guesser] || 0) + 1;
+  });
+  return pts;
+}
+
+function pickGuess(i) {
+  if (!uid || guess !== null) return;
+  guess = i;
+  set(roomRef(room, "tt/" + round + "/guess"), i);
+  renderRound();
+}
+
+el("langBtn").addEventListener("click", function () {
+  lang = lang === "bn" ? "en" : "bn";
+  storeSet("tt-lang", lang);
+  renderLang();
+});
+
+el("submitBtn").addEventListener("click", function () {
+  var vals = [0, 1, 2].map(function (i) { var inp = document.getElementById("stmt-" + i); return inp ? inp.value.trim() : ""; });
+  if (!vals[0] || !vals[1] || !vals[2] || liePick === null) {
+    el("writeError").classList.remove("hidden");
+    return;
+  }
+  el("writeError").classList.add("hidden");
+  set(roomRef(room, "tt/" + round), { statements: vals, lie: liePick });
+});
+
+el("nextBtn").addEventListener("click", function () {
+  set(roomRef(room, "tt/round"), round + 1);
+});
+
+el("againBtn").addEventListener("click", function () {
+  set(roomRef(room, "tt"), { round: 1 });
+});
+
+if (!room) { renderLang(); show("noRoom"); }
+else {
+  renderLang();
+  waitForAuth().then(function (u) {
+    uid = u;
+    return joinRoom(room, uid);
+  }).then(function (res) {
+    if (res === "full") { show("full"); return; }
+    onValue(roomRef(room, "players"), function (snap) {
+      players = Object.keys(snap.val() || {}).sort();
+      if (players.length < 2) { show("waiting"); return; }
+      show("play");
+      renderLang();
+    });
+    onValue(roomRef(room, "tt"), function (snap) {
+      var tt = snap.val() || {};
+      var nextRound = tt.round || 1;
+      if (nextRound > ROUNDS) {
+        var pts = scores(tt);
+        var mine = pts[uid] || 0;
+        var other = players.find(function (u) { return u !== uid; });
+        var theirs = (other && pts[other]) || 0;
+        var winner = mine === theirs
+          ? t("It's a tie! 🤝", "ড্র হয়েছে! 🤝")
+          : (mine > theirs ? t("You win! 🏆", "তুমি জিতেছ! 🏆") : t("Your partner wins! 🏆", "তোমার সঙ্গী জিতেছে! 🏆"));
+        el("scoreText").innerHTML = "";
+        var line1 = document.createElement("div");
+        line1.textContent = t("You: " + mine + "  ·  Partner: " + theirs, "তুমি: " + mine + "  ·  সঙ্গী: " + theirs);
+        var line2 = document.createElement("div");
+        line2.textContent = winner;
+        el("scoreText").appendChild(line1);
+        el("scoreText").appendChild(line2);
+        show("done");
+        return;
+      }
+      round = nextRound;
+      var node = tt[round] || {};
+      statements = node.statements || null;
+      lie = (node.lie === undefined || node.lie === null) ? null : node.lie;
+      guess = (node.guess === undefined || node.guess === null) ? null : node.guess;
+      if (players.length === 2) { show("play"); renderLang(); }
+    });
+  }).catch(function () {
+    el("loadingText").textContent = t("Could not join the room — check your connection and reload.", "রুমে যোগ দেওয়া যায়নি — সংযোগ দেখে আবার লোড করো।");
+  });
+}
+</script>
+<script>
+  setTimeout(function () {
+    if (!window.__gameBooted && !window.__gameError) {
+      var el = document.getElementById("loadingText");
+      if (el) el.textContent = "This page could not start here — please reload or try another browser. / এই পেজটি এখানে চালু হয়নি — আবার লোড করো বা অন্য ব্রাউজার চেষ্টা করো।";
+    }
+  }, 8000);
+</script>
+</body>
+</html>

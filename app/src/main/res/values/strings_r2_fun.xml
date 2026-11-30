@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fun rebuild round 2 — all new strings live here, so res/values/strings.xml
+  is never touched. English only; Bengali falls back to English (the game
+  screens carry their own en/bn question text from the ported data).
+-->
+<resources>
+    <!-- Fun hub -->
+    <string name="fun_hub_chat">Our Chat</string>
+    <string name="fun_hub_chat_sub">Chat with your connections on Telegram</string>
+    <string name="fun_hub_headline">What shall we</string>
+    <string name="fun_hub_headline_accent">do today?</string>
+    <string name="fun_hub_sticker">together ♥</string>
+
+    <!-- Native games: shared -->
+    <string name="game_joining">Joining your room…</string>
+    <string name="game_join_failed">Could not join the room — check your connection and try again.</string>
+    <string name="game_room_full">This room already has two players. Open the game from your own pairing to play together.</string>
+    <string name="game_play_again">Play again</string>
+    <string name="game_back_to_games">Back to games</string>
+    <string name="game_votes_two">2 picks</string>
+    <string name="game_genre_count">10 questions</string>
+    <string name="game_list_title">Our games</string>
+    <string name="game_list_sub">Play live with your partner — same room, both phones.</string>
+
+    <!-- Would You Rather -->
+    <string name="game_wyr">Would You Rather</string>
+    <string name="game_wyr_sub">Pick one — see if you match</string>
+
+    <!-- Quiz -->
+    <string name="game_quiz">How well do you know me?</string>
+    <string name="game_quiz_sub">Answer about each other, score together</string>
+
+    <!-- Never Have I Ever -->
+    <string name="game_nhie">Never Have I Ever</string>
+    <string name="game_nhie_sub">Confess — see if you match</string>
+    <string name="game_nhie_prompt">Never have I ever…</string>
+    <string name="game_nhie_have">I have</string>
+    <string name="game_nhie_never">Never</string>
+
+    <!-- This or That -->
+    <string name="game_tot">This or That</string>
+    <string name="game_tot_sub">Pick a side — see if you match</string>
+    <string name="game_tot_prompt">This or that?</string>
+
+    <!-- Two Truths and a Lie -->
+    <string name="game_tt">Two Truths and a Lie</string>
+    <string name="game_tt_sub">Spot the lie your partner wrote</string>
+
+    <!-- Focus together -->
+    <string name="game_focus">Focus together</string>
+
+    <!-- Watch together -->
+    <string name="game_watch">Watch together</string>
+    <string name="watch_paste_hint">Paste a YouTube link — both phones watch the same video, in sync.</string>
+    <string name="watch_go">Watch</string>
+    <string name="watch_change">Watch something else</string>
+    <string name="watch_link_error">Couldn\'t open this video — check the link.</string>
+    <string name="watch_fb_note">Facebook videos can\'t be synced here. Open it in the Facebook app instead.</string>
+    <string name="watch_in_sync">In sync</string>
+    <string name="watch_sync_note">Playing in sync — pause or seek on either phone and both stay together.</string>
+    <string name="watch_load_error">Couldn\'t load the YouTube player — check your connection and try again.</string>
+    <string name="watch_float">Floating window</string>
+    <string name="watch_mini_title">YouTube video</string>
+    <string name="watch_back_main">Back to main player</string>
+
+    <!-- Our Chat: in-app Telegram API setup -->
+    <string name="chat_setup_title">Set up Our Chat</string>
+    <string name="chat_setup_intro">Our Chat needs your own free Telegram API ID and hash. They stay on this phone only — never in the app code.</string>
+    <string name="chat_setup_step1">1. Open my.telegram.org in your browser and log in with your Telegram phone number.</string>
+    <string name="chat_setup_step2">2. Open “API development tools”.</string>
+    <string name="chat_setup_step3">3. Copy the api_id (numbers) and api_hash (letters and numbers).</string>
+    <string name="chat_setup_step4">4. Come back here, paste both below, and tap Save.</string>
+    <string name="chat_setup_open_site">Open my.telegram.org</string>
+    <string name="chat_setup_open_note">Optional — you can also open it yourself in your browser. Nothing here closes: come back to Our Days and paste the two values below.</string>
+    <string name="chat_setup_api_id">API ID (numbers only)</string>
+    <string name="chat_setup_api_hash">API hash</string>
+    <string name="chat_setup_save">Save and continue</string>
+    <string name="chat_setup_saved">Saved — starting Our Chat…</string>
+    <string name="chat_setup_invalid">Check both values: the API ID is numbers only, and the API hash is 32 letters and numbers.</string>
+    <string name="chat_setup_have_values">Already saved — tap Save again to replace them.</string>
+</resources>

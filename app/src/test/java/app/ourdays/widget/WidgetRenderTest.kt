@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
 
-/** Rendert die Widgets als PNG nach app/build/screenshots/widgets. */
+/** Rendert die vier Round-3-Widgets (halbe Höhe) als PNG nach app/build/screenshots/widgets. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "de-night-xxhdpi")
@@ -39,70 +39,44 @@ class WidgetRenderTest {
     }
 
     @Test
-    fun days() = render(LoveWidget(), "days_2x2", DpSize(160.dp, 150.dp))
+    fun loveCard() = render(LoveCardWidget(), "r3_love_4x1", DpSize(330.dp, 80.dp))
 
     @Test
     @Config(qualifiers = "en-night-xxhdpi")
-    fun daysEnglish() = render(LoveWidget(), "days_2x2_en", DpSize(160.dp, 150.dp))
+    fun loveCardEnglish() = render(LoveCardWidget(), "r3_love_4x1_en", DpSize(330.dp, 80.dp))
 
     @Test
-    fun card() = render(CardWidget(), "card_3x2", DpSize(250.dp, 150.dp))
+    fun loveCardTall() = render(LoveCardWidget(), "r3_love_4x2", DpSize(330.dp, 150.dp))
 
     @Test
-    @Config(qualifiers = "en-night-xxhdpi")
-    fun cardEnglish() = render(CardWidget(), "card_3x2_en", DpSize(250.dp, 150.dp))
-
-    @Test
-    fun cardSmall() = render(CardWidget(), "card_2x2", DpSize(160.dp, 150.dp))
-
-    @Test
-    fun cardLarge() = render(CardWidget(), "card_4x2", DpSize(330.dp, 180.dp))
-
-    @Test
-    fun cardFlat() = render(CardWidget(), "card_4x1", DpSize(330.dp, 90.dp))
-
-    @Test
-    fun countdown(): Unit = runBlocking {
-        LoveRepository(context).saveMoment(app.ourdays.data.Moment("trip", "Urlaub am Meer", LocalDate.now().plusDays(12)), emptyList(), emptyList())
-        render(CountdownWidget(), "countdown_3x2", DpSize(250.dp, 150.dp))
-    }
+    fun liveCounter() = render(LiveCounterWidget(), "r3_live_4x1", DpSize(330.dp, 80.dp))
 
     @Test
     @Config(qualifiers = "en-night-xxhdpi")
-    fun countdownEnglish(): Unit = runBlocking {
-        LoveRepository(context).saveMoment(app.ourdays.data.Moment("trip", "Holiday by the sea", LocalDate.now().plusDays(12)), emptyList(), emptyList())
-        render(CountdownWidget(), "countdown_3x2_en", DpSize(250.dp, 150.dp))
-    }
+    fun liveCounterEnglish() = render(LiveCounterWidget(), "r3_live_4x1_en", DpSize(330.dp, 80.dp))
 
     @Test
-    fun countdownSmall(): Unit = runBlocking {
-        LoveRepository(context).saveMoment(app.ourdays.data.Moment("trip", "Urlaub am Meer", LocalDate.now().plusDays(1)), emptyList(), emptyList())
-        render(CountdownWidget(), "countdown_2x2", DpSize(160.dp, 150.dp))
-    }
-
-    @Test
-    fun live() = render(LiveWidget(), "live_2x2", DpSize(160.dp, 150.dp))
+    fun liveCounterTall() = render(LiveCounterWidget(), "r3_live_4x2", DpSize(330.dp, 150.dp))
 
     @Test
     fun moments(): Unit = runBlocking {
         val repo = LoveRepository(context)
         repo.saveMoment(app.ourdays.data.Moment("first", "Erstes Date", LocalDate.now().minusDays(30)), emptyList(), emptyList())
         repo.saveMoment(app.ourdays.data.Moment("trip", "Urlaub am Meer", LocalDate.now().minusDays(5)), emptyList(), emptyList())
-        render(MomentsWidget(), "moments_3x3", DpSize(250.dp, 220.dp))
+        render(MomentsCarouselWidget(), "r3_moments_4x1", DpSize(330.dp, 80.dp))
     }
 
     @Test
-    fun specialMoments(): Unit = runBlocking {
-        LoveRepository(context).saveMoment(
-            app.ourdays.data.Moment("first", "Erstes Date", LocalDate.now().minusDays(30), photoPaths = listOf("moments/missing.jpg")),
-            emptyList(),
-            emptyList(),
-        )
-        render(SpecialMomentsWidget(), "special_moments_3x2", DpSize(250.dp, 150.dp))
-    }
+    fun momentsEmpty() = render(MomentsCarouselWidget(), "r3_moments_empty_4x1", DpSize(330.dp, 80.dp))
 
     @Test
-    fun specialDay() = render(SpecialDayCountdownWidget(), "special_day_3x2", DpSize(250.dp, 150.dp))
+    fun specialMomentBlank() = render(SpecialMomentWidget(), "r3_special_blank_4x1", DpSize(330.dp, 80.dp))
+
+    @Test
+    fun specialMomentChosen(): Unit = runBlocking {
+        WidgetSpecialMoment.save(context, "trip", "Urlaub am Meer", LocalDate.now().plusDays(12))
+        render(SpecialMomentWidget(), "r3_special_4x1", DpSize(330.dp, 80.dp))
+    }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     private fun render(widget: GlanceAppWidget, name: String, size: DpSize): Unit = runBlocking {

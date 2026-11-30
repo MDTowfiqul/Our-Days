@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -99,6 +100,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.layout.ContentScale
@@ -110,6 +112,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CardGiftcard
 import app.ourdays.data.REMIND_OPTIONS
 import app.ourdays.data.AutoBackup
@@ -157,6 +160,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -185,12 +190,20 @@ fun SettingsScreen(
     /** Eigenes Foto einer Beziehung entfernen (danach gilt wieder das gemeinsame Foto) */
     onRemovePhoto: (String) -> Unit = {},
     onPreset: (Int) -> Unit = {},
+    /** Nur Hintergrundmotiv wechseln (Theme-Dialog) — löscht das Foto nicht (s. setBackgroundPreset) */
+    onBackgroundPreset: (Int) -> Unit = onPreset,
     onResetPhoto: () -> Unit = {},
     onNotifications: (Boolean) -> Unit = {},
     onNotifyTime: (Int, Int) -> Unit = { _, _ -> },
     onRemindBefore: (Int) -> Unit = {},
     onTestNotification: () -> Unit = {},
     onAddWidget: () -> Unit = {},
+    /**
+     * Ein bestimmtes Widget aus der Widget-Auswahl anpinnen (Schlüssel aus [widgetPickerItems]).
+     * Solange der Aufrufer nichts Eigenes übergibt, fällt es auf [onAddWidget] zurück
+     * (bisher: nur die Liebeskarte).
+     */
+    onAddWidgetFor: (String) -> Unit = { onAddWidget() },
     /** Kein Knopf mehr in den Einstellungen (Abschnitt Appearance) — der Editor
      *  selbst lebt weiter und wird von der Einrichtung aus erreicht */
     onAdjustPhoto: () -> Unit = {},
@@ -201,6 +214,7 @@ fun SettingsScreen(
     onOpenUpdate: () -> Unit = {},
     onShowMoments: (Boolean) -> Unit = {},
     onShowLive: (Boolean) -> Unit = {},
+    onShowFun: (Boolean) -> Unit = {},
     onShowFacts: (Boolean) -> Unit = {},
     onCelebrate: (Boolean) -> Unit = {},
     /** Download-Fortschritt eines Updates in Prozent (-1 = unbekannt), null = kein Download */
@@ -436,6 +450,15 @@ fun SettingsScreen(
                         )
                         Divider()
                         ListItem(
+                            headlineContent = { Text(stringResource(R.string.fun_show)) },
+                            supportingContent = { Text(stringResource(R.string.fun_show_summary)) },
+                            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            trailingContent = { Switch(checked = settings.showFun, onCheckedChange = onShowFun) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { onShowFun(!settings.showFun) },
+                        )
+                        Divider()
+                        ListItem(
                             headlineContent = { Text(stringResource(R.string.facts_show)) },
                             supportingContent = { Text(stringResource(R.string.facts_show_summary)) },
                             leadingContent = { Icon(Icons.Rounded.Calculate, null) },
@@ -453,12 +476,12 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { onCelebrate(!settings.celebrate) },
                         )
                         Divider()
-                        Row(Icons.Rounded.Widgets, stringResource(R.string.add_widget), null, onClick = onAddWidget)
+                        Row(Icons.Rounded.Widgets, stringResource(R.string.add_widget), null, onClick = { dialog = "widgets" })
                     }
                     SettingsPage.Sync -> SyncPage(settings, pairings, sync)
                     SettingsPage.Cloud -> CloudBackupScreen()
                     SettingsPage.Backup -> {
-                        Section(null) {
+                        Section(stringResource(R.string.backup_local_title)) {
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.backup_export)) },
                                 supportingContent = { Text(stringResource(R.string.backup_export_summary)) },
@@ -569,15 +592,20 @@ fun SettingsScreen(
                             }
                         }
                         Section(if (BuildConfig.UPDATE_CHECK) stringResource(R.string.settings_about) else null) {
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.changelog_setting)) },
-                                supportingContent = { Text(stringResource(R.string.changelog_setting_summary)) },
-                                leadingContent = { Icon(Icons.Rounded.NewReleases, null) },
-                                trailingContent = { Switch(checked = settings.showChangelog, onCheckedChange = onShowChangelog) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable { onShowChangelog(!settings.showChangelog) },
-                            )
-                            Divider()
+                            // "What's new after updates" only where the app has its own
+                            // update flow (github / fdroid). On Play the Version row
+                            // below already shows what's new, so the toggle is hidden.
+                            if (BuildConfig.SHOW_CHANGELOG_TOGGLE) {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.changelog_setting)) },
+                                    supportingContent = { Text(stringResource(R.string.changelog_setting_summary)) },
+                                    leadingContent = { Icon(Icons.Rounded.NewReleases, null) },
+                                    trailingContent = { Switch(checked = settings.showChangelog, onCheckedChange = onShowChangelog) },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    modifier = Modifier.clickable { onShowChangelog(!settings.showChangelog) },
+                                )
+                                Divider()
+                            }
                             Row(Icons.Rounded.Public, stringResource(R.string.website), null) { uri.openUri(Web.page("index", context)) }
                             Divider()
                             Row(Icons.Rounded.Shield, stringResource(R.string.privacy), null) { dialog = "privacy" }
@@ -677,6 +705,11 @@ fun SettingsScreen(
                 dialog = null
             }
         }
+        current == "widgets" -> WidgetPickerDialog(
+            settings = settings,
+            onDismiss = { dialog = null },
+            onAddWidgetFor = onAddWidgetFor,
+        )
     }
     when (current) {
         "remind" -> AlertDialog(
@@ -750,7 +783,7 @@ fun SettingsScreen(
             isPremium = isPremium,
             premiumAvailable = premiumAvailable,
             onSelectTheme = onTheme,
-            onSelectPreset = onPreset,
+            onSelectPreset = onBackgroundPreset,
             onLocked = {
                 dialog = null
                 page = SettingsPage.Premium
@@ -862,12 +895,12 @@ enum class SettingsPage(
     val icon: ImageVector,
     @androidx.annotation.StringRes val group: Int,
 ) {
+    Premium(R.string.premium_title, Icons.Rounded.CardGiftcard, R.string.settings_group_love),
     Couple(R.string.settings_couple, Icons.Rounded.People, R.string.settings_group_love),
     Notifications(R.string.section_notifications, Icons.Rounded.NotificationsActive, R.string.settings_group_love),
     Photo(R.string.section_photo, Icons.Rounded.Palette, R.string.settings_group_app),
     Home(R.string.settings_home, Icons.Rounded.Dashboard, R.string.settings_group_app),
     Privacy(R.string.section_privacy, Icons.Rounded.Lock, R.string.settings_group_app),
-    Premium(R.string.premium_title, Icons.Rounded.CardGiftcard, R.string.settings_group_app),
     Backup(R.string.section_backup, Icons.Rounded.Backup, R.string.settings_group_data),
     Cloud(R.string.cloud_title, Icons.Rounded.CloudUpload, R.string.settings_group_data),
     Sync(R.string.section_sync, Icons.Rounded.Sync, R.string.settings_group_data),
@@ -1138,7 +1171,8 @@ private fun PhotoThumb(photoPath: String?, name: String, modifier: Modifier = Mo
     }
 }
 
-/** Premium-Seite: Status und Code einlösen. Kein Kauf — Codes sind der einzige Weg. */
+/** Premium-Seite: ein richtiger Upsell — Held, alle Vorteile, dann Code einlösen. Kein Kauf:
+ *  Play Billing ist in dieser Runde nicht verdrahtet, Codes sind der einzige Weg. */
 @Composable
 private fun RedeemPage(isPremium: Boolean) {
     val context = LocalContext.current
@@ -1147,71 +1181,147 @@ private fun RedeemPage(isPremium: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    Section(null) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (isPremium || done) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.premium_unlocked)) },
-                    supportingContent = { Text(stringResource(R.string.premium_includes)) },
-                    leadingContent = {
-                        Icon(Icons.Rounded.CardGiftcard, null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            } else {
-                Text(stringResource(R.string.premium_includes), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(R.string.premium_redeem_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = {
-                        code = it
-                        failed = false
-                    },
-                    label = { Text(stringResource(R.string.premium_redeem_code)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                )
-                if (failed) {
-                    Text(
-                        stringResource(R.string.premium_redeem_error),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
+    val unlocked = isPremium || done
+    // Tastatur: Die Seite liegt in der scrollbarren Spalte von SettingsScreen;
+    // imePadding vergrössert den Scrollbereich um die Tastaturhöhe, damit das
+    // Code-Feld beim Tippen über die Tastatur gescrollt werden kann.
+    Column(
+        Modifier.imePadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Held
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.CardGiftcard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(36.dp),
                     )
                 }
-                Button(
-                    onClick = {
-                        val entered = code
-                        busy = true
-                        failed = false
-                        scope.launch {
-                            val ok = RedeemClient.redeem(entered)
-                            busy = false
-                            if (ok) {
-                                Premium.setRedeemed(context)
-                                done = true
-                            } else {
-                                failed = true
-                            }
-                        }
-                    },
-                    enabled = code.isNotBlank() && !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.padding(4.dp).size(18.dp))
-                    } else {
-                        Text(stringResource(R.string.premium_redeem_button))
-                    }
-                }
-                if (busy) {
+                Text(
+                    stringResource(R.string.premium_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    stringResource(R.string.premium_hero_sub),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (unlocked) {
                     Text(
-                        stringResource(R.string.premium_redeem_checking),
+                        stringResource(R.string.premium_unlocked),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+        }
+        // Alle Vorteile
+        Section(stringResource(R.string.premium_features_title)) {
+            PremiumFeature(Icons.Rounded.Palette, R.string.premium_feature_themes, R.string.premium_feature_themes_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.TextFields, R.string.premium_feature_fonts, R.string.premium_feature_fonts_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.Widgets, R.string.premium_feature_widgets, R.string.premium_feature_widgets_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.CloudUpload, R.string.premium_feature_cloud, R.string.premium_feature_cloud_sub)
+            Divider()
+            PremiumFeature(Icons.Rounded.People, R.string.premium_feature_people, R.string.premium_feature_people_sub)
+            Divider()
+            // Spaß ohne Tagesgrenze und Anrufe sind beschlossen, aber noch nicht
+            // gebaut — ehrlich als „bald“ markiert statt als enthalten verkauft.
+            PremiumFeature(Icons.Rounded.Celebration, R.string.premium_feature_fun, R.string.premium_feature_fun_sub, comingSoon = true)
+            Divider()
+            PremiumFeature(Icons.Rounded.Call, R.string.premium_feature_calls, R.string.premium_feature_calls_sub, comingSoon = true)
+        }
+        // Code einlösen — unveränderte Logik
+        Section(stringResource(R.string.premium_redeem_title)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (unlocked) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.premium_unlocked)) },
+                        supportingContent = { Text(stringResource(R.string.premium_redeem_success)) },
+                        leadingContent = {
+                            Icon(Icons.Rounded.CardGiftcard, null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.premium_redeem_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = {
+                            code = it
+                            failed = false
+                        },
+                        label = { Text(stringResource(R.string.premium_redeem_code)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                    )
+                    if (failed) {
+                        Text(
+                            stringResource(R.string.premium_redeem_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val entered = code
+                            busy = true
+                            failed = false
+                            scope.launch {
+                                val ok = RedeemClient.redeem(entered)
+                                busy = false
+                                if (ok) {
+                                    Premium.setRedeemed(context)
+                                    done = true
+                                } else {
+                                    failed = true
+                                }
+                            }
+                        },
+                        enabled = code.isNotBlank() && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(Modifier.padding(4.dp).size(18.dp))
+                        } else {
+                            Text(stringResource(R.string.premium_redeem_button))
+                        }
+                    }
+                    if (busy) {
+                        Text(
+                            stringResource(R.string.premium_redeem_checking),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.premium_no_purchase),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1219,6 +1329,31 @@ private fun RedeemPage(isPremium: Boolean) {
             }
         }
     }
+}
+
+/** Eine Zeile in der Premium-Vorteilsliste, optional als „bald“ markiert */
+@Composable
+private fun PremiumFeature(
+    icon: ImageVector,
+    @androidx.annotation.StringRes title: Int,
+    @androidx.annotation.StringRes subtitle: Int,
+    comingSoon: Boolean = false,
+) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = {
+            Text(
+                if (comingSoon) {
+                    stringResource(subtitle) + " " + stringResource(R.string.premium_coming_soon) + "."
+                } else {
+                    stringResource(subtitle)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 /** Runder Anfangsbuchstabe als Bild für einen Menschen */
@@ -1838,6 +1973,123 @@ private object Web {
             "privacy" -> if (bn) "privacy-bn.html" else "privacy-en.html"
             "imprint" -> "legal-notice.html"
             else -> if (bn) "index-bn.html" else ""
+        }
+    }
+}
+
+/**
+ * Widget-Auswahl: links/rechts durch alle vier Widgets wischen, jedes mit seinem
+ * Namen und einer kurzen Live-Vorschau (echte Zahlen, keine statische Probe).
+ * Absichtlich kurz — eine kompakte Karte statt der hohen Vorschau des Launchers.
+ */
+@Composable
+private fun WidgetPickerDialog(
+    settings: LoveSettings,
+    onDismiss: () -> Unit,
+    onAddWidgetFor: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val today = LocalDate.now()
+    val pager = rememberPagerState { widgetPickerItems.size }
+    val item = widgetPickerItems[pager.currentPage]
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Widgets, null) },
+        title = { Text(stringResource(R.string.widget_picker_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->
+                    val entry = widgetPickerItems[page]
+                    val data = remember(settings, today, entry.key) {
+                        widgetPreview(context, settings, entry.key, today)
+                    }
+                    WidgetPreviewCard(data)
+                }
+                Text(
+                    stringResource(item.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    stringResource(item.description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    widgetPickerItems.forEachIndexed { i, _ ->
+                        Box(
+                            Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(if (i == pager.currentPage) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (i == pager.currentPage) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.widget_picker_page, pager.currentPage + 1, widgetPickerItems.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                Text(
+                    stringResource(R.string.widget_picker_live_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onAddWidgetFor(item.key)
+                onDismiss()
+            }) { Text(stringResource(R.string.widget_picker_add)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Kompakte Vorschau eines Widgets: weinrot wie die echte Karte, feste kurze Höhe. */
+@Composable
+private fun WidgetPreviewCard(preview: WidgetPreview) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(168.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF7A2436))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        preview.big?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.displayMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        preview.lines.forEachIndexed { i, line ->
+            Text(
+                line,
+                style = if (i == 0 && preview.big == null) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                },
+                color = if (i == 0) Color(0xFFFFE3E7) else Color(0xFFD9FFE3E7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -23,6 +23,17 @@ data class Milestone(val kind: MilestoneKind, val value: Long, val date: LocalDa
 
 object LoveMath {
 
+    /**
+     * THE single day count for the app: whole calendar days between the start
+     * date and [today]. The Love card widget, the Live counter widget and the
+     * in-app widget picker must all use this function — never [liveSpan]'s
+     * totalDays, which counts complete 24-hour periods from the start *time*
+     * and therefore reads one day less until that time of day is reached
+     * (Love card "183" vs Live widget "182" on the same morning).
+     */
+    fun daysTogether(start: LocalDate, today: LocalDate): Long =
+        together(start, today).totalDays
+
     fun together(start: LocalDate, today: LocalDate): Together {
         val from = minOf(start, today)
         val to = maxOf(start, today)

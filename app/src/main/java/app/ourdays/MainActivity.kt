@@ -65,7 +65,10 @@ import app.ourdays.ui.PhotoEditorScreen
 import app.ourdays.ui.LoveTheme
 import app.ourdays.ui.LoveViewModel
 import app.ourdays.ui.SettingsScreen
-import app.ourdays.widget.PhotoWidgetReceiver
+import app.ourdays.widget.LiveCounterWidgetReceiver
+import app.ourdays.widget.LoveCardWidgetReceiver
+import app.ourdays.widget.MomentsCarouselWidgetReceiver
+import app.ourdays.widget.SpecialMomentWidgetReceiver
 import kotlinx.coroutines.launch
 import ourdays.app.BuildConfig
 import ourdays.app.R
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
-            LoveTheme(theme = settings?.theme.orEmpty(), font = settings?.font.orEmpty()) {
+            LoveTheme(theme = settings?.theme.orEmpty(), font = settings?.font.orEmpty(), presetIndex = settings?.presetIndex ?: 0) {
                 val today by vm.today.collectAsStateWithLifecycle()
                 val updateProgress by vm.updateProgress.collectAsStateWithLifecycle()
                 val pairings by vm.pairings.collectAsStateWithLifecycle()
@@ -154,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // Tipp auf eine Abkürzung: neuen Moment anlegen oder zum Live-Zähler
                 val jump by vm.jump.collectAsStateWithLifecycle()
+                val pickingSpecial by vm.pickingSpecialMoment.collectAsStateWithLifecycle()
                 var homeJump by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(jump, settings?.onboardingDone) {
                     val target = jump ?: return@LaunchedEffect
@@ -420,6 +424,9 @@ class MainActivity : ComponentActivity() {
                                     pairings = pairings,
                                     jumpTo = homeJump,
                                     onJumped = { homeJump = null },
+                                    pickSpecialMoment = pickingSpecial,
+                                    onPickSpecialMoment = vm::pickSpecialMoment,
+                                    onPickSpecialMomentDone = { vm.setPickingSpecialMoment(false) },
                                     // Die Einstellungen sind die letzte Seite im Blättern;
                                     // Zurück dort blättert zur vorherigen Seite (HomeScreen)
                                     settingsContent = { onBack ->
@@ -431,6 +438,7 @@ class MainActivity : ComponentActivity() {
                                             onPickPhotoFor = ::pickPhoto,
                                             onRemovePhoto = vm::removePhoto,
                                             onPreset = vm::setPreset,
+                                            onBackgroundPreset = vm::setBackgroundPreset,
                                             onResetPhoto = vm::resetPhoto,
                                             onNotifications = ::setNotifications,
                                             onNotifyTime = vm::setNotifyTime,
@@ -441,6 +449,7 @@ class MainActivity : ComponentActivity() {
                                                 if (allowed) vm.sendTestNotification() else askPermission()
                                             },
                                             onAddWidget = ::pinWidget,
+                                            onAddWidgetFor = ::pinWidgetFor,
                                             onAdjustPhoto = { editingPhoto = true },
                                             onRestartOnboarding = {
                                                 onboardingStep = 0
@@ -454,6 +463,7 @@ class MainActivity : ComponentActivity() {
                                             onUpdateCheck = vm::setUpdateCheck,
                                             onShowMoments = vm::setShowMoments,
                                             onShowLive = vm::setShowLive,
+                                            onShowFun = vm::setShowFun,
                                             onShowFacts = vm::setShowFacts,
                                             onCelebrate = vm::setCelebrate,
                                             onCheckUpdates = vm::checkUpdatesNow,
@@ -605,6 +615,10 @@ class MainActivity : ComponentActivity() {
             Notifier.ACTION_INSTALL_UPDATE -> vm.installUpdate()
             Shortcuts.ACTION_ADD_MOMENT -> vm.jump.value = "moment"
             Shortcuts.ACTION_LIVE -> vm.jump.value = "live"
+            Shortcuts.ACTION_PICK_SPECIAL_MOMENT -> {
+                vm.jump.value = "pick_special_moment"
+                vm.setPickingSpecialMoment(true)
+            }
             Intent.ACTION_VIEW -> intent.data?.let(vm::importFile)
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                 ?.let(vm::importFile)
@@ -619,7 +633,27 @@ class MainActivity : ComponentActivity() {
     private fun pinWidget() {
         val manager = getSystemService(AppWidgetManager::class.java)
         if (manager.isRequestPinAppWidgetSupported) {
-            manager.requestPinAppWidget(ComponentName(this, PhotoWidgetReceiver::class.java), null, null)
+            manager.requestPinAppWidget(ComponentName(this, LoveCardWidgetReceiver::class.java), null, null)
+        } else {
+            Toast.makeText(
+                this,
+                getString(R.string.widget_manual_hint),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    /** Das in der Widget-Auswahl gezeigte Widget anpinnen (Schlüssel aus [widgetPickerItems]). */
+    private fun pinWidgetFor(key: String) {
+        val receiver = when (key) {
+            "live" -> LiveCounterWidgetReceiver::class.java
+            "moments" -> MomentsCarouselWidgetReceiver::class.java
+            "special_moment" -> SpecialMomentWidgetReceiver::class.java
+            else -> LoveCardWidgetReceiver::class.java // "love_card" + unbekannte Schlüssel
+        }
+        val manager = getSystemService(AppWidgetManager::class.java)
+        if (manager.isRequestPinAppWidgetSupported) {
+            manager.requestPinAppWidget(ComponentName(this, receiver), null, null)
         } else {
             Toast.makeText(
                 this,

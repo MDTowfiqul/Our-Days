@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Days — Never Have I Ever</title>
+<meta name="description" content="Secret confessions — reveal together. Play live with your partner.">
+<meta name="theme-color" content="#0F0C20">
+<style>
+  :root {
+    --bg: #0F0C20;
+    --surface: #17142B;
+    --surface-2: #1E1938;
+    --border: rgba(255, 255, 255, .12);
+    --border-strong: rgba(255, 255, 255, .18);
+    --text: #fff;
+    --text-2: rgba(255, 255, 255, .72);
+    --text-3: rgba(255, 255, 255, .55);
+    --accent: #FF4D8D;
+    --accent-soft: rgba(255, 77, 141, .16);
+    --accent-text: #FFB2B9;
+    --gold: #FFB703;
+    --gold-soft: rgba(255, 183, 3, .16);
+    --gold-text: #F5C86B;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px 16px;
+  }
+  .card {
+    width: 100%; max-width: 480px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+  .top .btns { display: flex; gap: 8px; }
+  .top button {
+    font: inherit; font-size: 14px; font-weight: 600;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .progress { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); margin-top: 16px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 20px 0 0; }
+  .prompt { font-size: 22px; line-height: 1.45; margin: 20px 0 0; font-weight: 600; }
+  .opts { margin-top: 24px; display: grid; gap: 12px; }
+  .opt {
+    font: inherit; font-size: 18px; font-weight: 600;
+    background: rgba(255, 255, 255, .06);
+    border: 2px solid var(--border-strong);
+    color: var(--text); border-radius: 16px; padding: 20px 18px;
+    cursor: pointer; width: 100%; min-height: 72px;
+  }
+  .opt:active { background: rgba(255, 255, 255, .12); }
+  .opt:disabled { cursor: default; }
+  /* Secret until both reveal: no highlight before the reveal. */
+  .opt.mine { border-color: var(--accent); background: var(--accent-soft); }
+  .opt.theirs { border-color: var(--gold); background: var(--gold-soft); }
+  .opt.both { border-color: var(--accent); background: var(--accent-soft); }
+  .wait { color: var(--accent-text); margin-top: 20px; font-size: 16px; }
+  .match { font-size: 22px; margin-top: 20px; }
+  .names { margin-top: 8px; font-size: 15px; color: var(--text-2); line-height: 1.7; }
+  .names b { color: var(--text); }
+  .next, .again {
+    font: inherit; font-size: 18px; font-weight: 600;
+    background: var(--accent); color: #fff; border: 0; border-radius: 12px;
+    padding: 14px 28px; cursor: pointer; margin-top: 24px;
+  }
+  .score { font-size: 18px; margin-top: 16px; color: var(--gold-text); }
+  .foot { margin-top: 28px; font-size: 13px; color: var(--text-3); }
+  .foot a { color: var(--accent-text); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="top"><span id="roundLabel"></span><button id="langBtn" type="button">বাংলা</button></div>
+  <div class="progress hidden" id="progressWrap"><div id="progressFill"></div></div>
+  <div id="loading">
+    <h1>🙅</h1>
+    <p class="wait" id="loadingText">Joining your room…</p>
+  </div>
+  <div id="noRoom" class="hidden">
+    <h1>🥺</h1>
+    <p class="wait">Open this game from the Our Days app to play together — the room code comes from your pairing.</p>
+  </div>
+  <div id="full" class="hidden">
+    <h1>👥</h1>
+    <p class="wait">This room already has two players. Open the game from your own pairing to play together.</p>
+  </div>
+  <div id="play" class="hidden">
+    <h1 id="title">Never have I ever…</h1>
+    <p class="prompt" id="prompt"></p>
+    <div class="opts">
+      <button class="opt" id="optHave" type="button" disabled>🙋 I have</button>
+      <button class="opt" id="optNever" type="button" disabled>🙅 Never</button>
+    </div>
+    <p class="wait hidden" id="waitingText">Waiting for your partner…</p>
+    <div id="reveal" class="hidden">
+      <p class="match" id="matchText"></p>
+      <p class="names" id="namesText"></p>
+      <button class="next hidden" id="nextBtn" type="button">Next →</button>
+    </div>
+  </div>
+  <div id="done" class="hidden">
+    <h1>🎉</h1>
+    <p class="score" id="scoreText"></p>
+    <button class="again" id="againBtn" type="button">Play again</button>
+  </div>
+  <p class="foot">Made with <a href="https://mdtowfiqul.github.io/Our-Days/">Our Days</a> ♥</p>
+</main>
+<script>
+  // Report script-load errors INTO the page so they are visible without DevTools.
+  window.__gameError = null;
+  window.addEventListener("error", function (e) {
+    window.__gameError = String((e && e.message) || (e && e.error) || e);
+    var el = document.getElementById("loadingText");
+    if (el) el.textContent = "Start failed: " + window.__gameError;
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e && e.reason;
+    window.__gameError = String((r && r.message) || r);
+    var el = document.getElementById("loadingText");
+    if (el) el.textContent = "Start failed: " + window.__gameError;
+  });
+</script>
+<script type="module">
+import { roomCodeFromUrl, waitForAuth, joinRoom, roomRef } from "../shared.js?v=2";
+import { set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// Prompts are English only; the page title and buttons stay in English too
+// when Bengali is picked (BN falls back to EN — no invented translations).
+var PROMPTS = [
+  "fallen asleep during a film I picked",
+  "eaten straight from the fridge in the middle of the night",
+  "pretended to like a gift",
+  "Googled myself",
+  "talked to a pet like it was a person",
+  "laughed at a joke I did not understand",
+  "walked into a glass door",
+  "watched a whole season in one day",
+  "faked a phone call to avoid someone",
+  "forgotten someone's name seconds after hearing it",
+  "sung in the shower loud enough for the neighbours to hear",
+  "re-read your messages more than three times",
+  "changed outfits twice before seeing you",
+  "rehearsed what to say before calling you",
+  "kept a ticket or memento from our first date",
+  "watched ahead on a show we were watching together",
+  "stolen the covers on purpose",
+  "ordered takeaway after promising to cook",
+  "missed a flight or a train",
+  "cried at a cartoon as an adult"
+];
+var ROUNDS = 10;
+var room = roomCodeFromUrl();
+var __memStore = {};
+function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return __memStore[k] || null; } }
+function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { __memStore[k] = v; } }
+var lang = storeGet("nhie-lang") || "en";
+var uid = null;
+var round = 1;
+var myAnswer = null;
+var theirAnswer = null;
+
+// Seeded shuffle so BOTH phones see the same 10 prompts in the same order.
+// The seed comes from the room code, so each room plays a different set.
+function hashSeed(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function shuffledPrompts() {
+  var arr = PROMPTS.slice();
+  var rand = mulberry32(hashSeed(room + "-nhie"));
+  for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp; }
+  return arr.slice(0, ROUNDS);
+}
+var prompts = [];
+
+var el = function (id) { return document.getElementById(id); };
+function show(id) { ["loading", "noRoom", "full", "play", "done"].forEach(function (x) { el(x).classList.toggle("hidden", x !== id); }); }
+function t(en, bn) { return lang === "bn" ? bn : en; }
+
+function renderLang() {
+  window.__gameBooted = true;
+  el("langBtn").textContent = lang === "bn" ? "English" : "বাংলা";
+  el("roundLabel").textContent = t("Round ", "রাউন্ড ") + round + " / " + ROUNDS;
+  el("loadingText").textContent = t("Joining your room…", "রুমে যোগ দিচ্ছি…");
+  el("waitingText").textContent = myAnswer
+    ? "You answered — waiting for your partner…"
+    : t("Waiting for your partner…", "সঙ্গীর উত্তরের অপেক্ষায়…");
+  el("nextBtn").textContent = t("Next →", "পরেরটি →");
+  el("againBtn").textContent = t("Play again", "আবার খেলো");
+  el("progressWrap").classList.remove("hidden");
+  el("progressFill").style.width = Math.round(((round - 1) / ROUNDS) * 100) + "%";
+  renderPrompt();
+}
+
+function renderPrompt() {
+  var p = prompts[round - 1];
+  if (!p) return;
+  el("prompt").textContent = "Never have I ever " + p + "…";
+  var revealed = myAnswer && theirAnswer;
+  el("optHave").disabled = !uid || myAnswer !== null;
+  el("optNever").disabled = !uid || myAnswer !== null;
+  // SECRET UNTIL BOTH REVEAL: no highlight until both have answered.
+  var clsHave = "opt", clsNever = "opt";
+  if (revealed) {
+    if (myAnswer === "have" && theirAnswer === "have") clsHave = "opt both";
+    else if (myAnswer === "have") { clsHave = "opt mine"; clsNever = "opt theirs"; }
+    else if (theirAnswer === "have") { clsHave = "opt theirs"; clsNever = "opt mine"; }
+    else clsNever = "opt both";
+  }
+  el("optHave").className = clsHave;
+  el("optNever").className = clsNever;
+  el("waitingText").classList.toggle("hidden", !(myAnswer && !theirAnswer));
+  el("reveal").classList.toggle("hidden", !revealed);
+  if (revealed) {
+    var match = myAnswer === theirAnswer;
+    el("matchText").textContent = match ? t("💖 You match!", "💖 তোমরা মিলে গেলে!") : t("Different picks — fun!", "আলাদা পছন্দ — মজা!");
+    el("namesText").innerHTML = "";
+    var you = document.createElement("div");
+    var youLabel = document.createElement("b");
+    youLabel.textContent = t("You: ", "তুমি: ");
+    you.appendChild(youLabel);
+    you.appendChild(document.createTextNode(myAnswer === "have" ? "I have 🙋" : "Never 🙅"));
+    var them = document.createElement("div");
+    var themLabel = document.createElement("b");
+    themLabel.textContent = t("Partner: ", "সঙ্গী: ");
+    them.appendChild(themLabel);
+    them.appendChild(document.createTextNode(theirAnswer === "have" ? "I have 🙋" : "Never 🙅"));
+    el("namesText").appendChild(you);
+    el("namesText").appendChild(them);
+    el("nextBtn").classList.remove("hidden");
+  } else {
+    el("nextBtn").classList.add("hidden");
+  }
+}
+
+function countMatches(nhie) {
+  var matches = 0, played = 0;
+  Object.keys(nhie || {}).forEach(function (k) {
+    if (k === "round") return;
+    var answers = (nhie[k] && nhie[k].answers) || {};
+    var vals = Object.keys(answers).map(function (u) { return answers[u]; });
+    if (vals.length >= 2) { played++; if (vals[0] === vals[1]) matches++; }
+  });
+  return { matches: matches, played: played };
+}
+
+el("langBtn").addEventListener("click", function () {
+  lang = lang === "bn" ? "en" : "bn";
+  storeSet("nhie-lang", lang);
+  renderLang();
+});
+
+el("optHave").addEventListener("click", function () { answer("have"); });
+el("optNever").addEventListener("click", function () { answer("never"); });
+function answer(choice) {
+  if (!uid || myAnswer) return;
+  myAnswer = choice;
+  set(roomRef(room, "nhie/" + round + "/answers/" + uid), choice);
+  renderPrompt();
+}
+
+el("nextBtn").addEventListener("click", function () {
+  set(roomRef(room, "nhie/round"), round + 1);
+});
+
+el("againBtn").addEventListener("click", function () {
+  set(roomRef(room, "nhie"), { round: 1 });
+});
+
+if (!room) { prompts = PROMPTS.slice(0, ROUNDS); renderLang(); show("noRoom"); }
+else {
+  prompts = shuffledPrompts();
+  renderLang();
+  waitForAuth().then(function (u) {
+    uid = u;
+    return joinRoom(room, uid);
+  }).then(function (res) {
+    if (res === "full") { show("full"); return; }
+    show("play");
+    onValue(roomRef(room, "nhie"), function (snap) {
+      var nhie = snap.val() || {};
+      var nextRound = nhie.round || 1;
+      if (nextRound > ROUNDS) {
+        var score = countMatches(nhie);
+        el("scoreText").textContent = t(
+          "You matched on " + score.matches + " of " + score.played + " confessions!",
+          "তোমরা " + score.played + "টি প্রশ্নের মধ্যে " + score.matches + "টিতে মিলেছ!"
+        );
+        show("done");
+        return;
+      }
+      round = nextRound;
+      var answers = (nhie[round] && nhie[round].answers) || {};
+      myAnswer = answers[uid] || null;
+      theirAnswer = null;
+      Object.keys(answers).forEach(function (u) { if (u !== uid) theirAnswer = answers[u]; });
+      show("play");
+      renderLang();
+    });
+  }).catch(function () {
+    el("loadingText").textContent = t("Could not join the room — check your connection and reload.", "রুমে যোগ দেওয়া যায়নি — সংযোগ দেখে আবার লোড করো।");
+  });
+}
+</script>
+<script>
+  setTimeout(function () {
+    if (!window.__gameBooted && !window.__gameError) {
+      var el = document.getElementById("loadingText");
+      if (el) el.textContent = "This page could not start here — please reload or try another browser. / এই পেজটি এখানে চালু হয়নি — আবার লোড করো বা অন্য ব্রাউজার চেষ্টা করো।";
+    }
+  }, 8000);
+</script>
+</body>
+</html>

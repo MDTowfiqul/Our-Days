@@ -15,6 +15,8 @@ import ourdays.app.R
 object Shortcuts {
     const val ACTION_ADD_MOMENT = "app.ourdays.action.ADD_MOMENT"
     const val ACTION_LIVE = "app.ourdays.action.LIVE"
+    /** From the Special moment widget: open the app to choose the counted-down moment. */
+    const val ACTION_PICK_SPECIAL_MOMENT = "app.ourdays.action.PICK_SPECIAL_MOMENT"
 
     fun publish(context: Context, settings: LoveSettings) {
         val list = if (!settings.onboardingDone) emptyList() else buildList {

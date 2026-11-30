@@ -26,6 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ourdays.data.LoveMath
 import app.ourdays.data.LoveSettings
+import app.ourdays.data.Moment
 import app.ourdays.data.BirthdayMath
 import app.ourdays.data.Milestone
 import app.ourdays.data.MilestoneKind
@@ -107,6 +111,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     settings: LoveSettings,
@@ -129,15 +134,19 @@ fun HomeScreen(
     /** Von einer App-Abkürzung ("live") oder nach Lizenzen/Anleitung aus den Einstellungen ("settings") */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
+    /** Special-Moment-Widget: Ein Moment wird für das Widget gewählt, nicht geöffnet */
+    pickSpecialMoment: Boolean = false,
+    onPickSpecialMoment: (Moment) -> Unit = {},
+    onPickSpecialMomentDone: () -> Unit = {},
     /** Inhalt der Einstellungsseite (letzte Seite im Blättern); onBack blättert zurück */
     settingsContent: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
-    // Momente lassen sich in den Einstellungen ausblenden, Spaß ist immer da;
+    // Momente und Spaß lassen sich in den Einstellungen ausblenden,
     // die Einstellungen sind die letzte Seite, damit man von den Momenten zu ihnen wischen kann
     val pages = listOfNotNull(
         HomePage.Overview,
         HomePage.Live.takeIf { settings.showLive },
-        HomePage.Fun,
+        HomePage.Fun.takeIf { settings.showFun },
         HomePage.Moments.takeIf { settings.showMoments },
         HomePage.Settings,
     )
@@ -148,6 +157,9 @@ fun HomeScreen(
     val initialPage = settings.homePage.coerceIn(0, pageCount - 1)
         .let { if (it == settingsIndex) 0 else it }
     val pager = rememberPagerState(initialPage = initialPage) { pageCount }
+    // True while any Fun section is open (game, chat, surprise step):
+    // FunTab reports it upward, and the pager + bottom bar obey it.
+    var funInSection by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Letzte Inhaltsseite (ohne Einstellungen), damit Zurück aus den Einstellungen dorthin führt
     var lastContentPage by remember { mutableIntStateOf(initialPage) }
@@ -158,6 +170,21 @@ fun HomeScreen(
             onPageChange(page)
         }
     }
+    // Wird eine Seite ausgeblendet, während man auf ihr oder auf den Einstellungen
+    // steht, zeigt der Blättern-Zustand sonst auf eine Seite, die es nicht mehr gibt:
+    // pages[page] stürzte dann mit IndexOutOfBounds ab. Und kommt eine Seite dazu,
+    // steht an der alten Stelle der Einstellungen plötzlich eine Inhaltsseite.
+    // Umgeschaltet wird nur auf der Einstellungsseite — darum bleibt man nach
+    // jedem Umschalten dort (außer beim ersten Aufbau, da rührt man nichts an).
+    var pageCountSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(pageCount) {
+        if (!pageCountSeen) {
+            pageCountSeen = true
+            return@LaunchedEffect
+        }
+        pager.scrollToPage(pageCount - 1)
+        if (lastContentPage >= pageCount - 1) lastContentPage = (pageCount - 2).coerceAtLeast(0)
+    }
     BackHandler(enabled = pager.currentPage == settingsIndex) {
         scope.launch { pager.animateScrollToPage(lastContentPage) }
     }
@@ -165,6 +192,7 @@ fun HomeScreen(
         if (jumpTo == null) return@LaunchedEffect
         val index = when (jumpTo) {
             "live" -> pages.indexOf(HomePage.Live)
+            "pick_special_moment" -> pages.indexOf(HomePage.Moments)
             "settings" -> settingsIndex
             else -> -1
         }
@@ -176,21 +204,36 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-            when (pages[page]) {
+        HorizontalPager(
+            pager,
+            Modifier.fillMaxSize(),
+            userScrollEnabled = !(pages.getOrNull(pager.currentPage) == HomePage.Fun && funInSection),
+        ) { page ->
+            // getOrNull statt direktem Zugriff: Bis der LaunchedEffect oben den
+            // Blättern-Zustand zurücksetzt, kann die Seite schon weg sein.
+            when (pages.getOrNull(page) ?: HomePage.Overview) {
                 HomePage.Overview -> if (settings.showAll) {
                     PolyOverview(settings, today, onSelect)
                 } else {
                     Overview(settings, today, onSelect)
                 }
                 HomePage.Live -> LiveScreen(settings, active = pager.currentPage == page)
-                HomePage.Fun -> FunTab(settings, funActions, pairedIds, pairings)
+                HomePage.Fun -> FunTab(
+                    settings,
+                    funActions,
+                    pairedIds,
+                    pairings,
+                    onInSectionChange = { funInSection = it },
+                )
                 HomePage.Moments -> MomentsScreen(
                     settings,
                     today,
                     onAdd = onAddMoment,
                     onOpen = onOpenMoment,
                     onNewestFirst = onNewestFirst,
+                    pickMode = pickSpecialMoment,
+                    onPick = onPickSpecialMoment,
+                    onPickCancel = onPickSpecialMomentDone,
                 )
                 HomePage.Settings -> Box(
                     Modifier
@@ -209,44 +252,55 @@ fun HomeScreen(
         // Schwebende Leiste unten, damit oben nichts das Foto verdeckt.
         // Alle Elemente sind gleich hoch und haben rundherum denselben Abstand,
         // so laufen die Rundungen von Leiste und Knöpfen parallel.
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 16.dp)
-                .shadow(8.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Color(0xFF2A1D1F))
-                .padding(BarPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        // In den Einstellungen ist die Leiste überflüssig und bleibt versteckt.
+        if (pages.getOrNull(pager.currentPage) != HomePage.Settings &&
+            !(pages.getOrNull(pager.currentPage) == HomePage.Fun && funInSection)
         ) {
-            if (pages.size > 1) {
-                // Die Einstellungen haben ihr eigenes Zahnrad, keinen Reiter in der Leiste
-                ModeSwitch(pager.currentPage, pages.filter { it != HomePage.Settings }) { scope.launch { pager.animateScrollToPage(it) } }
-            }
-            Box(
+            // Die Leiste liegt immer über der Navigationsleiste: MainActivity zeigt
+            // die Leisten nur transient (BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE), und
+            // transient gezeigte Leisten ändern WindowInsets.navigationBars nicht —
+            // darum die Höhe auch bei versteckter Leiste reservieren.
+            Row(
                 Modifier
-                    .size(BarItemHeight)
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+                    .padding(bottom = 16.dp)
+                    .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
-                    .clickable(onClick = { scope.launch { pager.animateScrollToPage(settingsIndex) } }),
-                contentAlignment = Alignment.Center,
+                    .background(Color(0xFF2A1D1F))
+                    .padding(BarPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.settings),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                if (pages.size > 1) {
+                    // Die Einstellungen haben ihr eigenes Zahnrad, keinen Reiter in der Leiste
+                    ModeSwitch(pager.currentPage, pages.filter { it != HomePage.Settings }) { scope.launch { pager.animateScrollToPage(it) } }
+                }
+                Box(
+                    Modifier
+                        .size(BarItemHeight)
+                        .clip(CircleShape)
+                        .clickable(onClick = { scope.launch { pager.animateScrollToPage(settingsIndex) } }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.settings),
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
         // Auf der Momente-Seite: eigener schwebender Hinzufügen-Knopf rechts unten,
         // losgelöst von der Leiste – damit man nicht erst ganz nach oben scrollen muss
-        if (pages[pager.currentPage] == HomePage.Moments) {
+        if (pages.getOrNull(pager.currentPage) == HomePage.Moments) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    // Wie die Leiste oben: transient gezeigte Navigationsleiste
+                    // ändert die Insets nicht, also Höhe immer reservieren.
+                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                     .padding(bottom = 16.dp, end = 16.dp)
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)

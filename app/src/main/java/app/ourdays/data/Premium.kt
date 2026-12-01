@@ -3,17 +3,65 @@ package app.ourdays.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import ourdays.app.BuildConfig
+import java.time.LocalDate
+
+/** One-time Play Billing product for premium. Never a subscription. */
+const val PREMIUM_PRODUCT_ID = "premium_lifetime"
 
 private val PREMIUM_REDEEMED = booleanPreferencesKey("premium_redeemed")
+private val PREMIUM_ENTITLEMENT = stringPreferencesKey("premium_entitlement")
+
+/** Proof that premium was unlocked. It lives on the device (never in a backup). */
+data class PremiumEntitlement(
+    /** Play order ID, or "code:<payload>" for a manual unlock code */
+    val orderId: String,
+    val purchasedAt: Long,
+    /** "play" or "code" */
+    val source: String,
+)
+
+object PremiumEntitlementCodec {
+    fun encode(e: PremiumEntitlement): String =
+        """{"order":"${e.orderId.replace("\\", "\\\\").replace("\"", "\\\"")}","at":${e.purchasedAt},"src":"${e.source}"}"""
+
+    /**
+     * Null for missing or unreadable data. Hand-rolled like [RedeemCode.parse]:
+     * org.json.JSONObject is an Android framework stub in local unit tests.
+     */
+    fun decode(json: String?): PremiumEntitlement? {
+        if (json.isNullOrBlank()) return null
+        val order = Regex(""""order"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+            .find(json)?.groupValues?.get(1)
+            ?.replace("\\\"", "\"")?.replace("\\\\", "\\")
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val at = Regex(""""at"\s*:\s*(-?\d+)""").find(json)
+            ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val src = Regex(""""src"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+            .find(json)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: "play"
+        return PremiumEntitlement(order, at, src)
+    }
+}
+
+/** A Fun feature that is free once a day for free users (Nov 29 model). */
+enum class FunFeature(val key: String) {
+    MISS("miss"),
+    LOVE("love"),
+    DATE("date"),
+    TRIP("trip"),
+}
+
+private fun funUseKey(feature: FunFeature) =
+    stringPreferencesKey("fun_last_used_${feature.key}")
 
 /**
- * Premium: one flag for everything. Redeem codes set it now; Play purchases
- * will set the same flag later. Nothing is sold in this round — codes are the
- * only unlock. All premium gates check this one flag (plus [isPremiumAvailable]
- * for whether the build has Premium at all).
+ * Premium: one flag for everything. Redeem codes set it, and Play purchases
+ * set the same flag (plus the entitlement proof). All premium gates check
+ * this one flag (plus [isPremiumAvailable] for whether the build has
+ * Premium at all).
  */
 object Premium {
     /** Free users can add this many people (own + 2 others) */
@@ -35,6 +83,37 @@ object Premium {
     /** Set by a successful redeem (and later by a Play purchase) */
     suspend fun setRedeemed(context: Context, redeemed: Boolean = true) {
         context.dataStore.edit { it[PREMIUM_REDEEMED] = redeemed }
+    }
+
+    /** The stored purchase/code proof, if any */
+    fun entitlementFlow(context: Context): Flow<PremiumEntitlement?> =
+        context.dataStore.data.map { PremiumEntitlementCodec.decode(it[PREMIUM_ENTITLEMENT]) }
+
+    /** Store the proof alongside the flag (called after a purchase or a redeem) */
+    suspend fun setEntitlement(context: Context, entitlement: PremiumEntitlement) {
+        context.dataStore.edit { it[PREMIUM_ENTITLEMENT] = PremiumEntitlementCodec.encode(entitlement) }
+    }
+
+    /** Today's date as yyyy-MM-dd (device local date) */
+    fun todayString(): String = LocalDate.now().toString()
+
+    /** Free users get each Fun feature once a day; premium is unlimited */
+    fun funDailyAllowed(lastUsedDay: String?, today: String, premium: Boolean): Boolean =
+        premium || lastUsedDay != today
+
+    /** Last day a Fun feature was used, null when never */
+    fun funLastUsedFlow(context: Context, feature: FunFeature): Flow<String?> =
+        context.dataStore.data.map { it[funUseKey(feature)] }
+
+    /** All features' last-used days at once (for the shared Fun gate) */
+    fun funAllLastUsedFlow(context: Context): Flow<Map<FunFeature, String?>> =
+        context.dataStore.data.map { prefs ->
+            FunFeature.entries.associateWith { prefs[funUseKey(it)] }
+        }
+
+    /** Record that a Fun feature was used today */
+    suspend fun recordFunUse(context: Context, feature: FunFeature, today: String = todayString()) {
+        context.dataStore.edit { it[funUseKey(feature)] = today }
     }
 
     /** Only the ADD flow is gated; existing data keeps working untouched */

@@ -172,18 +172,10 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     // HTTP-Client für Telegram-Bot-API und Google-Drive-REST
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Our Chat: TDLib (Telegram client library), prebuilt AARs from Maven Central.
-    // io.github.tdlib-android:core 0.1.3 bundles TDLib 1.8.71 (libtdjni.so, all 4 ABIs)
-    // plus the generated org.drinkless.tdlib Java bindings; :ktx is its Kotlin
-    // coroutines wrapper. CI-built from upstream tdlib/td by a single-maintainer
-    // project (github.com/AkashPriyadarshii/tdlib-android) — if it ever stops
-    // resolving, the fallback is building TDLib from source (tdlib/td, -DTD_ENABLE_JNI=ON).
-    // Note: the core AAR is ~39 MB; the universal APK grows by roughly that much
-    // (Play AABs split per ABI, so the Play download stays small).
-    implementation("io.github.tdlib-android:core:0.1.3")
-    implementation("io.github.tdlib-android:ktx:0.1.3")
     // Google-Anmeldung nur in der Play-Variante (F-Droid bleibt proprietär-frei)
     add("playImplementation", "com.google.android.gms:play-services-auth:21.4.0")
+    // Play Billing nur in der Play-Variante: Premium-Kauf (Einmalkauf, kein Abo)
+    add("playImplementation", "com.android.billingclient:billing-ktx:8.0.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")

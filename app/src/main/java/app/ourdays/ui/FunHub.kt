@@ -23,12 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FlightTakeoff
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -50,22 +47,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Pairing
 import app.ourdays.data.SurpriseOccasions
-import app.ourdays.data.roomCodeForPairing
-import app.ourdays.ui.games.FocusScreen
-import app.ourdays.ui.games.GamesListScreen
-import app.ourdays.ui.games.NativeGame
-import app.ourdays.ui.games.NeverHaveIEverScreen
-import app.ourdays.ui.games.QuizScreen
-import app.ourdays.ui.games.ThisOrThatScreen
-import app.ourdays.ui.games.TwoTruthsScreen
-import app.ourdays.ui.games.WatchScreen
-import app.ourdays.ui.games.WouldYouRatherScreen
+import app.ourdays.ui.games.GamesHubScreen
+import app.ourdays.ui.games.SiteBrowser
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -73,7 +61,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import ourdays.app.R
 
 /**
- * The Fun sections. Order is the hub order: Our Chat FIRST (the user's
+ * The Fun sections. Order is the hub order: Contacts FIRST (the user's
  * standing order), then Surprise, Our games, Focus together, Watch together.
  * [cardColor]/[darkText] are the chunky POUCH-style hub cards; [accent] is
  * the section's brand colour for in-section use.
@@ -87,7 +75,7 @@ enum class FunSection(
     val cardColor: Color,
     val darkText: Boolean,
 ) {
-    CHAT(R.string.fun_hub_chat, R.string.fun_hub_chat_sub, null, Icons.Rounded.ChatBubble, Color(0xFFFFC531), Color(0xFFFFC531), true),
+    CONTACTS(R.string.fun_hub_contacts, R.string.fun_hub_contacts_sub, null, Icons.Rounded.ChatBubble, Color(0xFFFFC531), Color(0xFFFFC531), true),
     SURPRISE(R.string.fun_hub_surprise, R.string.fun_hub_surprise_sub, "lottie/heart.json", null, Color(0xFFFF4D8D), Color(0xFFFFF6E5), true),
     GAMES(R.string.fun_hub_games, R.string.fun_hub_games_sub, "lottie/target.json", null, Color(0xFF2196F3), Color(0xFF2E7CF6), false),
     FOCUS(R.string.fun_hub_focus, R.string.fun_hub_focus_sub, "lottie/clock.json", null, Color(0xFF2E7D32), Color(0xFF2FBF71), false),
@@ -134,11 +122,10 @@ enum class FunType(
     ),
 }
 
-/** Auswahl auf der zweiten Überraschungs-Seite: ein Anlass oder eine Plan-Aktion */
+/** Auswahl auf der Überraschungs-Seite: ein Anlass. Plan a date / Plan a trip
+ * leben nur noch auf der Miss-You-Seite (FunScreen) — dort waren sie schon. */
 private sealed interface SurprisePick {
     data class Occasion(val occasion: String) : SurprisePick
-    data object PlanDate : SurprisePick
-    data object PlanTrip : SurprisePick
 }
 
 /**
@@ -151,19 +138,20 @@ private fun funTypeForRelationship(settings: LoveSettings, relationshipId: Strin
 /**
  * Spaß-Tab: erst die vier Bereiche, dann der gewählte Bereich.
  *
- * All games, Focus and Watch are NATIVE Compose now — no WebView anywhere on
- * this path (the old GameWebView calls are gone; ui/GameWebView.kt stays in
- * the repo unused, it cannot be deleted through the push tool). The floating
- * Our Chat button sits over every game / Focus / Watch screen.
+ * Games, Focus and Watch are THIRD-PARTY SITES now (round 7) — no native
+ * games, no native Focus tree, no YouTube player. They open in the
+ * shared browser ([SiteBrowser]), and the floating contacts button sits
+ * over every one of those screens.
  *
  * HUD + swipe: [onInSectionChange] reports upward whether any Fun section
- * (including a game, Our Chat, or a Surprise step) is open, so HomeScreen
+ * (including a game, the contacts page, or a Surprise step) is open, so HomeScreen
  * can hide the bottom bar and disable pager swiping there. The hub itself
  * (nothing open) reports false.
  *
- * Zurück gibt es nur hier, einmal: Chat > Spiel > Spiele-Liste > Hub,
- * Chat > Miss You (Themen-Karte > Person > Beziehung) > Überraschungs-Seite 2
- * > Seite 1 > Hub — der Überraschungs-Dialog schließt sich selbst.
+ * Zurück gibt es nur hier, einmal: Kontakte > Spiel > Spiele-Liste > Hub,
+ * Kontakte > Miss You (Themen-Karte > Person > Beziehung) > Send-Love
+ * (Komponist > Anlass > Person > Auswahl) > Hub — der Überraschungs-Dialog
+ * schließt sich selbst.
  */
 @Composable
 fun FunTab(
@@ -174,169 +162,179 @@ fun FunTab(
     onInSectionChange: (Boolean) -> Unit = {},
 ) {
     var section by remember { mutableStateOf<FunSection?>(null) }
-    var showChat by remember { mutableStateOf(false) }
-    var game by remember { mutableStateOf<NativeGame?>(null) }
-    // Überraschungs-Ablauf: gewählte Beziehung (Seite 1) und Auswahl (Seite 2)
-    var surpriseRelId by remember { mutableStateOf<String?>(null) }
+    var showContacts by remember { mutableStateOf(false) }
+    // Send-Love-Ablauf (rund 7): eine Box wie Miss You — erst die Person,
+    // dann der Anlass, dann der Komponist (mit der Beziehung schon gewählt).
+    var sendLoveOpen by remember { mutableStateOf(false) }
+    var sendLovePersonId by remember { mutableStateOf<String?>(null) }
     var surprisePick by remember { mutableStateOf<SurprisePick?>(null) }
-    // Miss-You-Ablauf (rund 3, Item 7): offen, gewählte Beziehung, gewählte Person.
-    // Die Beziehung wird hier neu gewählt — Miss You startet immer bei allen
-    // Beziehungen, auch wenn auf der Überraschungs-Seite 2 schon eine stand.
+    // Miss-You-Ablauf (rund 4): offen, gewählte Person (alle Menschen).
     var missYouOpen by remember { mutableStateOf(false) }
-    var missYouRelId by remember { mutableStateOf<String?>(null) }
     var missYouPersonId by remember { mutableStateOf<String?>(null) }
-    val inSection = section != null || showChat || game != null ||
-        missYouOpen || surprisePick != null || surpriseRelId != null
+    val inSection = section != null || showContacts ||
+        missYouOpen || sendLoveOpen || surprisePick != null
     LaunchedEffect(inSection) { onInSectionChange(inSection) }
     BackHandler(
-        enabled = showChat || game != null || missYouOpen || surprisePick != null ||
-            surpriseRelId != null || section != null,
+        enabled = showContacts || missYouOpen || sendLoveOpen || surprisePick != null ||
+            section != null,
     ) {
         when {
-            showChat -> showChat = false
-            game != null -> game = null
+            showContacts -> showContacts = false
             missYouPersonId != null -> missYouPersonId = null
-            missYouRelId != null -> missYouRelId = null
             missYouOpen -> missYouOpen = false
             surprisePick != null -> surprisePick = null
-            surpriseRelId != null -> surpriseRelId = null
+            sendLovePersonId != null -> sendLovePersonId = null
+            sendLoveOpen -> sendLoveOpen = false
             section != null -> section = null
         }
     }
-    if (showChat) {
-        OurChatScreen(onBack = { showChat = false })
+    if (showContacts) {
+        OurContactsScreen(settings, onBack = { showContacts = false })
         return
     }
     when (section) {
         null -> FunHub(settings) { picked ->
-            if (picked == FunSection.CHAT) showChat = true else section = picked
+            if (picked == FunSection.CONTACTS) {
+                showContacts = true
+            } else {
+                section = picked
+            }
         }
-        FunSection.CHAT -> {
-            // Unreachable: the chat card opens OurChatScreen via showChat
-            // (see the FunHub callback above), so section never becomes CHAT.
+        FunSection.CONTACTS -> {
+            // Unreachable: the contacts card opens OurContactsScreen via showContacts
+            // (see the FunHub callback above), so section never becomes CONTACTS.
             Unit
         }
         FunSection.SURPRISE -> {
-            val relId = surpriseRelId
             when {
                 missYouOpen -> {
-                    val missRelId = missYouRelId
                     val missPersonId = missYouPersonId
-                    when {
-                        missRelId == null -> SurpriseRelationshipPicker(
+                    if (missPersonId == null) {
+                        MissYouPeoplePicker(
                             settings,
-                            titleRes = R.string.fun_miss_you_title,
                             onBack = { missYouOpen = false },
-                            onPick = { missYouRelId = it },
-                        )
-                        missPersonId == null -> MissYouPersonPicker(
-                            settings,
-                            missRelId,
-                            onBack = { missYouRelId = null },
                             onPick = { missYouPersonId = it },
                         )
-                        else -> FunScreen(
+                    } else {
+                        val person = settings.person(missPersonId)
+                        val relId = relationshipForPerson(settings, missPersonId)
+                            ?: settings.relationship.id
+                        FunScreen(
                             settings,
                             funActions,
-                            funType = funTypeForRelationship(settings, missRelId),
-                            relationshipId = missRelId,
-                            missPersonName = settings.person(missPersonId)?.name,
-                            // Miss You schickt den fertigen Plan direkt —
-                            // keine Spiel-Box an den Partner (Item 7).
-                            planSendDirect = true,
+                            funType = person?.let { funTypeForPerson(it) }
+                                ?: funTypeForRelationship(settings, relId),
+                            relationshipId = relId,
+                            missPersonName = person?.name,
                             onBack = { missYouPersonId = null },
                         )
                     }
                 }
-                relId == null -> SurpriseRelationshipPicker(
-                    settings,
-                    onBack = { section = null },
-                    onPick = { surpriseRelId = it },
-                )
-                else -> {
+                // Round 7: Send love works like Miss You — person first,
+                // then the occasion, then the composer (with the
+                // relationship already picked, so it skips its WhoForStep).
+                sendLoveOpen -> {
+                    val lovePersonId = sendLovePersonId
+                    when {
+                        lovePersonId == null -> {
+                            MissYouPeoplePicker(
+                                settings,
+                                titleRes = R.string.fun_send_love_pick_person,
+                                onBack = { sendLoveOpen = false },
+                                onPick = { sendLovePersonId = it },
+                            )
+                        }
+                        surprisePick == null -> {
+                            SendLoveOccasionPicker(
+                                onBack = { sendLovePersonId = null },
+                                onPick = { surprisePick = SurprisePick.Occasion(it) },
+                            )
+                        }
+                        else -> {
+                            when (val pick = surprisePick) {
+                                is SurprisePick.Occasion -> SurpriseComposer(
+                                    settings,
+                                    pairedIds,
+                                    funActions,
+                                    preselectedOccasion = pick.occasion,
+                                    preselectedRelationshipId =
+                                        relationshipForPerson(settings, lovePersonId)
+                                            ?: settings.relationship.id,
+                                ) { surprisePick = null }
+                                null -> Unit
+                            }
+                        }
+                    }
+                }
+                surprisePick == null -> {
                     SurpriseChoicePicker(
                         settings,
-                        relId,
-                        onBack = { surpriseRelId = null },
-                        onPick = { surprisePick = it },
-                        onMissYou = { missYouOpen = true; missYouRelId = null; missYouPersonId = null },
+                        settings.relationship.id,
+                        onBack = { section = null },
+                        onSendLove = { sendLoveOpen = true; sendLovePersonId = null },
+                        onMissYou = { missYouOpen = true; missYouPersonId = null },
                     )
+                }
+                else -> {
                     when (val pick = surprisePick) {
                         is SurprisePick.Occasion -> SurpriseComposer(
                             settings,
                             pairedIds,
                             funActions,
-                            preselectedRelationshipId = relId,
                             preselectedOccasion = pick.occasion,
-                        ) { surprisePick = null }
-                        SurprisePick.PlanDate -> DateWizard(
-                            settings,
-                            preselectedRelationshipId = relId,
-                        ) { surprisePick = null }
-                        SurprisePick.PlanTrip -> TripWizard(
-                            settings,
-                            preselectedRelationshipId = relId,
                         ) { surprisePick = null }
                         null -> Unit
                     }
                 }
             }
         }
+        // Round 7: our games are gone. The hub lists third-party
+        // two-player sites — online or together — and each opens in the
+        // shared browser. No people picker, no pairing: the site
+        // handles the room.
         FunSection.GAMES -> {
-            val pairing = pairings[settings.relationship.id]
-            if (pairing == null) {
-                FunNotPaired(FunSection.GAMES.title) { section = null }
-            } else {
-                val roomCode = roomCodeForPairing(pairing)
-                when (game) {
-                    null -> GamesListScreen(
-                        onBack = { section = null },
-                        onPick = { game = it },
-                    )
-                    NativeGame.WOULD_YOU_RATHER -> GameWithChat(onChat = { showChat = true }) {
-                        WouldYouRatherScreen(roomCode, onBack = { game = null })
-                    }
-                    NativeGame.QUIZ -> GameWithChat(onChat = { showChat = true }) {
-                        QuizScreen(roomCode, onBack = { game = null })
-                    }
-                    NativeGame.NEVER_HAVE_I_EVER -> GameWithChat(onChat = { showChat = true }) {
-                        NeverHaveIEverScreen(roomCode, onBack = { game = null })
-                    }
-                    NativeGame.THIS_OR_THAT -> GameWithChat(onChat = { showChat = true }) {
-                        ThisOrThatScreen(roomCode, onBack = { game = null })
-                    }
-                    NativeGame.TWO_TRUTHS -> GameWithChat(onChat = { showChat = true }) {
-                        TwoTruthsScreen(roomCode, onBack = { game = null })
-                    }
-                }
+            GameWithContacts(settings, settings.relationship.id) {
+                GamesHubScreen(onBack = { section = null })
             }
         }
+        // Round 7: Focus together is the online study room — a shared
+        // Pomodoro timer in the browser. Create a private room there,
+        // share the link, focus together.
         FunSection.FOCUS -> {
-            val pairing = pairings[settings.relationship.id]
-            if (pairing == null) {
-                FunNotPaired(FunSection.FOCUS.title) { section = null }
-            } else {
-                GameWithChat(onChat = { showChat = true }) {
-                    FocusScreen(roomCodeForPairing(pairing), onBack = { section = null })
-                }
+            GameWithContacts(settings, settings.relationship.id) {
+                SiteBrowser(
+                    title = stringResource(FunSection.FOCUS.title),
+                    homeUrl = "https://pomodoro-focus-timer.io/online-study-room",
+                    onBack = { section = null },
+                )
             }
         }
+        // Round 7: Watch together is Watch2Gether — create a room,
+        // share the link, the video stays in sync on both phones.
         FunSection.WATCH -> {
-            val pairing = pairings[settings.relationship.id]
-            if (pairing == null) {
-                FunNotPaired(FunSection.WATCH.title) { section = null }
-            } else {
-                GameWithChat(onChat = { showChat = true }) {
-                    WatchScreen(roomCodeForPairing(pairing), onBack = { section = null })
-                }
+            GameWithContacts(settings, settings.relationship.id) {
+                SiteBrowser(
+                    title = stringResource(FunSection.WATCH.title),
+                    homeUrl = "https://w2g.tv/en/",
+                    onBack = { section = null },
+                )
             }
         }
     }
 }
 
-/** Floating Our Chat button over a game / Focus / Watch screen. */
+/**
+ * Floating quick-chat button over a game / Focus / Watch screen (round 5):
+ * tapping it pops up the partner's messaging apps — WhatsApp, Messenger,
+ * Telegram — instead of opening the full contacts page.
+ */
 @Composable
-private fun GameWithChat(onChat: () -> Unit, content: @Composable () -> Unit) {
+private fun GameWithContacts(
+    settings: LoveSettings,
+    relationshipId: String,
+    content: @Composable () -> Unit,
+) {
+    var showQuickChat by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         content()
         Box(
@@ -345,14 +343,21 @@ private fun GameWithChat(onChat: () -> Unit, content: @Composable () -> Unit) {
                 .padding(16.dp),
             contentAlignment = Alignment.BottomEnd,
         ) {
-            ChatFab(onClick = onChat)
+            ContactsFab(onClick = { showQuickChat = true })
         }
+    }
+    if (showQuickChat) {
+        QuickChatDialog(
+            settings = settings,
+            relationshipId = relationshipId,
+            onDismiss = { showQuickChat = false },
+        )
     }
 }
 
-/** Zurück-Pfeil mit Titel, wie in der Spiele-Ansicht */
+/** Zurück-Pfeil mit Titel, wie in der Spiele-Ansicht — auch von der Kontakte-Seite genutzt. */
 @Composable
-private fun SurpriseTopBar(title: String, onBack: () -> Unit) {
+internal fun SurpriseTopBar(title: String, onBack: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -599,14 +604,40 @@ private fun SurpriseOccasionBox(onPick: (String) -> Unit) {
     }
 }
 
-/** Überraschung, Seite 1: alle Beziehungen mit ihren Namen — nicht nur die vier Typen */
+/** Miss-You-Vorlage aus dem Profil eines Menschen (rund 4): Beziehung, nicht Beziehungs-ID. */
+internal fun funTypeForPerson(person: app.ourdays.data.Person): FunType = when (person.relation) {
+    app.ourdays.data.PersonRelation.PARTNER -> FunType.COUPLE
+    app.ourdays.data.PersonRelation.FAMILY -> FunType.FAMILY
+    app.ourdays.data.PersonRelation.FRIENDS -> FunType.FRIENDS
+    else -> FunType.OTHERS
+}
+
+/**
+ * Die Beziehung, zu der eine Miss-You-Karte für [personId] gehört: die
+ * Beziehung mit dieser Person (und dem Nutzer, wenn er markiert ist),
+ * am liebsten die gerade gezeigte.
+ */
+private fun relationshipForPerson(settings: LoveSettings, personId: String): String? {
+    val userId = settings.people.firstOrNull { it.isUser }?.id
+    val rels = settings.relationships.filter { personId in it.members }
+    return (rels.firstOrNull { it.id == settings.relationship.id }
+        ?: rels.firstOrNull { userId != null && userId in it.members }
+        ?: rels.firstOrNull())?.id
+}
+
+/**
+ * Miss You (rund 4): alle Menschen, nicht die Beziehungen. Das eigene
+ * Profil steht oben, als Nutzer markiert, und ist nicht antipbar — die
+ * anderen öffnen die Miss-You-Karte mit der Vorlage ihrer Beziehung.
+ */
 @Composable
-private fun SurpriseRelationshipPicker(
+private fun MissYouPeoplePicker(
     settings: LoveSettings,
-    titleRes: Int = R.string.fun_surprise_pick_who,
     onBack: () -> Unit,
     onPick: (String) -> Unit,
+    @StringRes titleRes: Int = R.string.fun_miss_you_pick_person,
 ) {
+    val ordered = settings.people.sortedWith(compareByDescending { it.isUser })
     Column(
         Modifier
             .fillMaxSize()
@@ -615,78 +646,150 @@ private fun SurpriseRelationshipPicker(
     ) {
         SurpriseTopBar(stringResource(titleRes), onBack)
         Spacer(Modifier.height(16.dp))
-        settings.relationships.forEach { r ->
-            val funType = funTypeForRelationship(settings, r.id)
-            FunBox(
-                Icons.Rounded.Favorite,
-                settings.namesOf(r),
-                r.label,
-                iconTint = funType.accent,
-                onClick = { onPick(r.id) },
-            )
+        ordered.forEach { person ->
+            MissYouPersonCard(person, onPick)
         }
         Spacer(Modifier.height(72.dp))
     }
 }
 
-/**
- * Miss You, Schritt 2 (rund 3, Item 7): wer ist er/sie — die Menschen der
- * gewählten Beziehung. Das Thema der folgenden Karte richtet sich nach der
- * Beziehung ([funTypeForRelationship]: Hauptbeziehung = Paar, sonst neutral);
- * Beziehungen speichern keinen Typ, darum wird hier keiner erfunden.
- */
+/** Eine Person als Karte: Titelbild oben, rundes Profilfoto, Name, Beziehung, Beschreibung. Auch von der Kontakte-Seite genutzt — dort ohne Titelbild ([showCover] = false), nur das Profilfoto. */
 @Composable
-private fun MissYouPersonPicker(
-    settings: LoveSettings,
-    relationshipId: String,
-    onBack: () -> Unit,
+internal fun MissYouPersonCard(
+    person: app.ourdays.data.Person,
     onPick: (String) -> Unit,
+    showCover: Boolean = true,
+    /** Round 5: the Settings people list reuses this card and the user's
+     * own profile must stay editable there. Everywhere else it is not. */
+    userClickable: Boolean = false,
 ) {
-    val rel = settings.relationships.firstOrNull { it.id == relationshipId } ?: settings.relationship
-    val funType = funTypeForRelationship(settings, relationshipId)
-    val members = rel.members.mapNotNull { settings.person(it) }.ifEmpty { settings.people }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        SurpriseTopBar(stringResource(R.string.fun_miss_you_pick_person), onBack)
-        Text(
-            settings.namesOf(rel),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-        )
-        members.forEach { person ->
-            FunBox(
-                Icons.Rounded.Person,
-                person.name,
-                person.pronouns,
-                iconTint = funType.accent,
-                onClick = { onPick(person.id) },
-            )
+    val cover = person.coverPhoto?.let { java.io.File(it) }?.takeIf { it.exists() }
+    val photo = person.profilePhoto?.let { java.io.File(it) }?.takeIf { it.exists() }
+    val funType = funTypeForPerson(person)
+    val content: @Composable () -> Unit = {
+        Column {
+            if (showCover && cover != null) {
+                coil3.compose.AsyncImage(
+                    model = cover,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(84.dp),
+                )
+            }
+            Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (photo != null) {
+                    coil3.compose.AsyncImage(
+                        model = photo,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.size(56.dp).clip(CircleShape),
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(funType.accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            person.name.trim().take(1).uppercase(),
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            person.name,
+                            color = Color.Black,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        if (person.isUser) {
+                            Box(
+                                Modifier
+                                    .padding(start = 8.dp)
+                                    .background(funType.accent, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.person_you),
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                    val sub = listOfNotNull(
+                        person.relationLabel.ifBlank { null },
+                        if (person.relation.isNotBlank()) stringResource(
+                            when (person.relation) {
+                                app.ourdays.data.PersonRelation.PARTNER -> R.string.person_relation_partner
+                                app.ourdays.data.PersonRelation.FAMILY -> R.string.person_relation_family
+                                app.ourdays.data.PersonRelation.FRIENDS -> R.string.person_relation_friends
+                                else -> R.string.person_relation_others
+                            },
+                        ) else null,
+                    ).joinToString(" · ")
+                    if (sub.isNotBlank()) {
+                        Text(sub, color = Color.Black.copy(alpha = 0.75f), fontSize = 14.sp)
+                    }
+                    if (person.description.isNotBlank()) {
+                        Text(
+                            person.description,
+                            color = Color.Black.copy(alpha = 0.6f),
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                if (!person.isUser || userClickable) {
+                    Text("›", color = Color.Black, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        Spacer(Modifier.height(72.dp))
+    }
+    if (person.isUser && !userClickable) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .clip(RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = FunBoxColor),
+        ) { content() }
+    } else {
+        Card(
+            onClick = { onPick(person.id) },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = FunBoxColor),
+        ) { content() }
     }
 }
 
 /**
- * Überraschung, Seite 2: die fünf Anlässe in EINER Box, plus Date, Reise und
- * Miss You als eigene Boxen — alle im selben Fun-Box-Design. Date und Reise
- * öffnen die bestehenden Abläufe aus FunScreen.kt (Absender stellt zusammen
- * und schickt; die Frage stellt die Plan-Seite dem Partner).
+ * Überraschung, Seite 2 (rund 7): EINE Box "Send love" plus Miss You als
+ * eigene Box — alle im selben Fun-Box-Design. Send love öffnet den
+ * Ablauf wie Miss You (Person → Anlass → Komponist); die fünf Anlässe
+ * leben jetzt in diesem Ablauf, nicht mehr auf dieser Seite.
  */
 @Composable
 private fun SurpriseChoicePicker(
     settings: LoveSettings,
     relationshipId: String,
     onBack: () -> Unit,
-    onPick: (SurprisePick) -> Unit,
+    onSendLove: () -> Unit,
     onMissYou: () -> Unit,
 ) {
     val rel = settings.relationships.firstOrNull { it.id == relationshipId } ?: settings.relationship
-    val funType = funTypeForRelationship(settings, relationshipId)
     Column(
         Modifier
             .fillMaxSize()
@@ -700,17 +803,13 @@ private fun SurpriseChoicePicker(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
-        SurpriseOccasionBox { onPick(SurprisePick.Occasion(it)) }
-        FunActionCard(
-            Icons.Rounded.CalendarMonth,
-            stringResource(funType.planDate),
-            stringResource(R.string.fun_r3_plan_date_sub),
-        ) { onPick(SurprisePick.PlanDate) }
-        FunActionCard(
-            Icons.Rounded.FlightTakeoff,
-            stringResource(R.string.fun_plan_trip),
-            stringResource(R.string.fun_r3_plan_trip_sub),
-        ) { onPick(SurprisePick.PlanTrip) }
+        FunBox(
+            Icons.Rounded.CardGiftcard,
+            stringResource(R.string.fun_send_love_title),
+            stringResource(R.string.fun_send_love_sub),
+            iconTint = FunBoxAccent,
+            onClick = onSendLove,
+        )
         FunActionCard(
             Icons.Rounded.Favorite,
             stringResource(R.string.fun_miss_you_title),
@@ -720,23 +819,26 @@ private fun SurpriseChoicePicker(
     }
 }
 
-/** Ohne Kopplung gibt es keinen Raum-Code — erst koppeln, dann spielen */
+/**
+ * Send love, Schritt 2 (rund 7): die fünf Anlässe in EINER Box — die
+ * gleiche Box wie früher auf der Auswahlseite, jetzt als eigener
+ * Schritt nach der Personenauswahl.
+ */
 @Composable
-private fun FunNotPaired(@StringRes titleRes: Int, onBack: () -> Unit) {
+private fun SendLoveOccasionPicker(
+    onBack: () -> Unit,
+    onPick: (String) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        SurpriseTopBar(stringResource(titleRes), onBack)
-        Spacer(Modifier.height(64.dp))
-        Text(
-            stringResource(R.string.game_not_paired),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-        )
+        SurpriseTopBar(stringResource(R.string.fun_send_love_pick_occasion), onBack)
+        Spacer(Modifier.height(16.dp))
+        SurpriseOccasionBox { onPick(it) }
+        Spacer(Modifier.height(72.dp))
     }
 }
 

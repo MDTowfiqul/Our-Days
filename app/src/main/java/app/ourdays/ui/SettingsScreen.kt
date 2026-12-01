@@ -235,14 +235,15 @@ fun SettingsScreen(
     /** Gewählte App-Sprache, "" = wie das Handy */
     language: String = "",
     onLanguage: (String) -> Unit = {},
-    onSavePerson: (Person) -> Unit = {},
+    onSavePerson: (Person, android.net.Uri?, android.net.Uri?) -> Unit = { _, _, _ -> },
     onDeletePerson: (String) -> Unit = {},
     onSaveRelationship: (Relationship) -> Unit = {},
     onDeleteRelationship: (String) -> Unit = {},
     onWidgetRelationship: (String) -> Unit = {},
     onDiscreet: (Boolean) -> Unit = {},
     onFont: (String) -> Unit = {},
-    onTheme: (String) -> Unit = {},
+    /** Ein Motiv wählen: Farbschema und Hintergrund in einem Schritt (Theme-Dialog) */
+    onThemeWithPreset: (String, Int) -> Unit = { _, _ -> },
     /** App-Sperre mit Fingerabdruck, Gesicht oder PIN */
     appLock: Boolean = false,
     onAppLock: (Boolean) -> Unit = {},
@@ -312,53 +313,62 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
                         }
-                        Section(stringResource(R.string.section_people)) {
-                            settings.people.forEachIndexed { i, p ->
-                                if (i > 0) Divider()
-                                ListItem(
-                                    headlineContent = { Text(p.name.ifBlank { "?" }) },
-                                    supportingContent = listOfNotNull(p.pronouns.ifBlank { null }, p.birthday?.let(Texts::mediumDate))
-                                        .joinToString(" · ").ifBlank { null }?.let { { Text(it) } },
-                                    leadingContent = { Avatar(p.name) },
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    modifier = Modifier.clickable { dialog = "person:${p.id}" },
-                                )
-                            }
-                            if (settings.people.size < MAX_PEOPLE) {
-                                Divider()
-                                Row(Icons.Rounded.PersonAdd, stringResource(R.string.add_person), null) {
+                        // Round 5: people and relationships look like the Fun
+                        // section — cream FunBox cards, no list container.
+                        Text(
+                            stringResource(R.string.section_people).uppercase(),
+                            style = LabelCaps,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                        )
+                        settings.people.forEach { p ->
+                            MissYouPersonCard(
+                                p,
+                                onPick = { id -> dialog = "person:$id" },
+                                showCover = false,
+                                userClickable = true,
+                            )
+                        }
+                        if (settings.people.size < MAX_PEOPLE) {
+                            FunBox(
+                                Icons.Rounded.PersonAdd,
+                                stringResource(R.string.add_person),
+                                "",
+                                onClick = {
                                     if (Premium.canAddPerson(settings.people.size, isPremium)) dialog = "person:"
                                     else premiumLimit = "person"
-                                }
-                            }
+                                },
+                            )
                         }
-                        Section(stringResource(R.string.section_relationships)) {
-                            settings.relationships.forEachIndexed { i, r ->
-                                if (i > 0) Divider()
-                                ListItem(
-                                    headlineContent = { Text(settings.namesOf(r)) },
-                                    supportingContent = {
-                                        Text(
-                                            listOfNotNull(
-                                                r.label.ifBlank { null },
-                                                if (r.distance) stringResource(R.string.distance_mode) else null,
-                                                stringResource(R.string.together_since_long, Texts.mediumDate(r.startDate)),
-                                            ).joinToString(" · "),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    },
-                                    leadingContent = { Icon(Icons.Rounded.Favorite, null) },
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    modifier = Modifier.clickable { dialog = "rel:${r.id}" },
-                                )
-                            }
-                            if (settings.relationships.size < MAX_RELATIONSHIPS) {
-                                Divider()
-                                Row(Icons.Rounded.Add, stringResource(R.string.add_relationship), null) {
+                        Text(
+                            stringResource(R.string.section_relationships).uppercase(),
+                            style = LabelCaps,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                        )
+                        settings.relationships.forEach { r ->
+                            FunBox(
+                                Icons.Rounded.Favorite,
+                                settings.namesOf(r),
+                                listOfNotNull(
+                                    r.label.ifBlank { null },
+                                    if (r.distance) stringResource(R.string.distance_mode) else null,
+                                    stringResource(R.string.together_since_long, Texts.mediumDate(r.startDate)),
+                                ).joinToString(" · "),
+                                iconTint = Color(0xFFFF4D8D),
+                                onClick = { dialog = "rel:${r.id}" },
+                            )
+                        }
+                        if (settings.relationships.size < MAX_RELATIONSHIPS) {
+                            FunBox(
+                                Icons.Rounded.Add,
+                                stringResource(R.string.add_relationship),
+                                "",
+                                onClick = {
                                     if (Premium.canAddRelationship(settings.relationships.size, isPremium)) dialog = "rel:"
                                     else premiumLimit = "relationship"
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                     SettingsPage.Photo -> Section(null) {
@@ -681,8 +691,8 @@ fun SettingsScreen(
                     onDeletePerson(id)
                     dialog = null
                 },
-            ) {
-                onSavePerson(it)
+            ) { saved, profileUri, coverUri ->
+                onSavePerson(saved, profileUri, coverUri)
                 dialog = null
             }
         }
@@ -782,8 +792,7 @@ fun SettingsScreen(
             presetIndex = settings.presetIndex,
             isPremium = isPremium,
             premiumAvailable = premiumAvailable,
-            onSelectTheme = onTheme,
-            onSelectPreset = onBackgroundPreset,
+            onSelect = onThemeWithPreset,
             onLocked = {
                 dialog = null
                 page = SettingsPage.Premium
@@ -1374,7 +1383,16 @@ private fun Avatar(name: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Name, Pronomen und Geburtstag eines Menschen bearbeiten */
+/** Text für eine Beziehungskategorie im Personen-Profil. */
+private fun personRelationLabelRes(relation: String): Int = when (relation) {
+    app.ourdays.data.PersonRelation.PARTNER -> R.string.person_relation_partner
+    app.ourdays.data.PersonRelation.FAMILY -> R.string.person_relation_family
+    app.ourdays.data.PersonRelation.FRIENDS -> R.string.person_relation_friends
+    else -> R.string.person_relation_others
+}
+
+/** Name, Pronomen, Geburtstag, Beziehung, Geschlecht, Beschreibung, Fotos und Messaging-Links eines Menschen bearbeiten. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PersonDialog(
     person: Person,
@@ -1382,30 +1400,42 @@ private fun PersonDialog(
     canDelete: Boolean,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
-    onSave: (Person) -> Unit,
+    onSave: (Person, android.net.Uri?, android.net.Uri?) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(person.name) }
-    var pronouns by rememberSaveable { mutableStateOf(person.pronouns) }
     var birthday by rememberSaveable { mutableStateOf(person.birthday?.toEpochDay()) }
+    var relation by rememberSaveable { mutableStateOf(person.relation) }
+    var relationLabel by rememberSaveable { mutableStateOf(person.relationLabel) }
+    var gender by rememberSaveable { mutableStateOf(person.gender) }
+    var description by rememberSaveable { mutableStateOf(person.description) }
+    var isUser by rememberSaveable { mutableStateOf(person.isUser) }
+    var whatsapp by rememberSaveable { mutableStateOf(person.whatsapp) }
+    var messenger by rememberSaveable { mutableStateOf(person.messenger) }
+    var telegram by rememberSaveable { mutableStateOf(person.telegram) }
+    var profileUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
+    var profileRemoved by rememberSaveable { mutableStateOf(false) }
     var pickBirthday by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val caps = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+    val profilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) { profileUri = uri; profileRemoved = false } }
+    val imageRequest = androidx.activity.result.PickVisualMediaRequest(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (isNew) R.string.add_person else R.string.edit_person)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     name, { name = it },
                     label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
                     keyboardOptions = caps,
-                )
-                OutlinedTextField(
-                    pronouns, { pronouns = it },
-                    label = { Text(stringResource(R.string.pronouns)) },
-                    placeholder = { Text(stringResource(R.string.pronouns_hint)) },
-                    singleLine = true,
                 )
                 // Geburtstag ist freiwillig und wird nur hier gefragt, nicht beim Einrichten
                 ListItem(
@@ -1427,6 +1457,78 @@ private fun PersonDialog(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable { pickBirthday = true },
                 )
+                Text(stringResource(R.string.person_relation), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    app.ourdays.data.PersonRelation.ALL.forEach { rel ->
+                        FilterChip(
+                            selected = relation == rel,
+                            onClick = { relation = if (relation == rel) "" else rel },
+                            label = { Text(stringResource(personRelationLabelRes(rel))) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    relationLabel, { relationLabel = it },
+                    label = { Text(stringResource(R.string.person_relation_label)) },
+                    placeholder = { Text(stringResource(R.string.person_relation_label_hint)) },
+                    singleLine = true,
+                    keyboardOptions = caps,
+                )
+                Text(stringResource(R.string.person_gender), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = gender == "female",
+                        onClick = { gender = if (gender == "female") "" else "female" },
+                        label = { Text(stringResource(R.string.person_gender_female)) },
+                    )
+                    FilterChip(
+                        selected = gender == "male",
+                        onClick = { gender = if (gender == "male") "" else "male" },
+                        label = { Text(stringResource(R.string.person_gender_male)) },
+                    )
+                }
+                OutlinedTextField(
+                    description, { description = it },
+                    label = { Text(stringResource(R.string.person_description)) },
+                    placeholder = { Text(stringResource(R.string.person_description_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.person_this_is_me),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = isUser, onCheckedChange = { isUser = it })
+                }
+                Text(stringResource(R.string.person_profile_photo), style = MaterialTheme.typography.titleSmall)
+                PersonPhotoRow(
+                    model = profileUri ?: if (profileRemoved) null else person.profilePhoto?.let { java.io.File(it) },
+                    circle = true,
+                    onPick = { profilePicker.launch(imageRequest) },
+                    onRemove = { profileUri = null; profileRemoved = true },
+                )
+                Text(stringResource(R.string.person_whatsapp), style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    whatsapp, { whatsapp = it },
+                    label = { Text(stringResource(R.string.person_whatsapp)) },
+                    placeholder = { Text("+8801XXXXXXXXX") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                )
+                OutlinedTextField(
+                    messenger, { messenger = it },
+                    label = { Text(stringResource(R.string.person_messenger)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    telegram, { telegram = it },
+                    label = { Text(stringResource(R.string.person_telegram)) },
+                    placeholder = { Text("@username") },
+                    singleLine = true,
+                )
                 if (canDelete) {
                     TextButton(
                         onClick = { if (confirmDelete) onDelete() else confirmDelete = true },
@@ -1439,7 +1541,27 @@ private fun PersonDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(person.copy(name = name, pronouns = pronouns, birthday = birthday?.let(LocalDate::ofEpochDay))) },
+                onClick = {
+                    onSave(
+                        person.copy(
+                            name = name,
+                            pronouns = person.pronouns,
+                            birthday = birthday?.let(LocalDate::ofEpochDay),
+                            relation = relation,
+                            relationLabel = relationLabel,
+                            gender = gender,
+                            description = description,
+                            isUser = isUser,
+                            profilePhoto = if (profileRemoved) null else person.profilePhoto,
+                            coverPhoto = person.coverPhoto,
+                            whatsapp = whatsapp,
+                            messenger = messenger,
+                            telegram = telegram,
+                        ),
+                        profileUri,
+                        null,
+                    )
+                },
                 enabled = name.isNotBlank(),
             ) { Text(stringResource(R.string.save)) }
         },
@@ -1453,6 +1575,46 @@ private fun PersonDialog(
         ) {
             birthday = it.toEpochDay()
             pickBirthday = false
+        }
+    }
+}
+
+/** Vorschau + Wechseln/Entfernen für ein Personenfoto (rund oder als Banner). */
+@Composable
+private fun PersonPhotoRow(
+    model: Any?,
+    circle: Boolean,
+    onPick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = if (circle) {
+                    Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                } else {
+                    Modifier.size(96.dp, 56.dp).clip(RoundedCornerShape(12.dp))
+                },
+            )
+        } else {
+            Box(
+                modifier = if (circle) {
+                    Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                } else {
+                    Modifier.size(96.dp, 56.dp).clip(RoundedCornerShape(12.dp))
+                }.background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.AddPhotoAlternate, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+        Spacer(Modifier.size(12.dp))
+        TextButton(onClick = onPick) { Text(stringResource(R.string.person_photo_change)) }
+        if (model != null) {
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.person_photo_remove)) }
         }
     }
 }

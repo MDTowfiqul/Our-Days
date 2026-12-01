@@ -80,6 +80,7 @@ import app.ourdays.data.LoveSettings
 import app.ourdays.data.Surprise
 import app.ourdays.data.SurpriseOccasions
 import app.ourdays.data.buildPlanLink
+import app.ourdays.data.buildSurpriseLink
 import app.ourdays.data.missSpan
 import kotlinx.coroutines.delay
 import ourdays.app.R
@@ -112,6 +113,57 @@ private fun shareText(context: Context, text: String) {
     )
 }
 
+/**
+ * „Send via" (rund 4): nach einer Überraschung oder einer Plan-Box die
+ * Messaging-Links der Menschen dieser Beziehung anbieten — WhatsApp,
+ * Messenger, Telegram — damit die Überraschung direkt bei der Person
+ * ankommt. Ohne gespeicherte Links: Hinweis, sie im Profil zu ergänzen.
+ */
+@Composable
+private fun SendViaLinks(settings: LoveSettings, relationshipId: String, text: String) {
+    val context = LocalContext.current
+    val rel = settings.relationships.firstOrNull { it.id == relationshipId } ?: settings.relationship
+    val recipients = rel.members.mapNotNull { settings.person(it) }.filter { !it.isUser }
+    val withLinks = recipients.filter { it.messagingLinks.isNotEmpty() }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text(stringResource(R.string.fun_send_via), style = MaterialTheme.typography.titleMedium)
+        if (withLinks.isEmpty()) {
+            Text(
+                context.getString(
+                    R.string.fun_send_no_links,
+                    recipients.firstOrNull()?.name ?: rel.members.mapNotNull { settings.person(it)?.name }.firstOrNull().orEmpty(),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.Black.copy(alpha = 0.6f),
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else {
+            withLinks.forEach { person ->
+                Text(
+                    person.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                FlowRow(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    person.messagingLinks.forEach { (label, value) ->
+                        val url = messagingUrl(label, value, text)
+                        if (url != null) {
+                            OutlinedButton(onClick = { openMessagingLink(context, url) }) {
+                                Text(stringResource(messagingLabelRes(label)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun formatDate(date: LocalDate): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date)
 
@@ -131,8 +183,6 @@ fun FunScreen(
     relationshipId: String? = null,
     /** Name der vermissten Person aus dem Miss-You-Ablauf, null = kein Ablauf */
     missPersonName: String? = null,
-    /** true = Miss-You-Ablauf: der fertige Plan geht direkt raus, ohne Spiel-Box */
-    planSendDirect: Boolean = false,
     /** null = kein Zurück-Knopf (alter Aufruf aus der Übersicht) */
     onBack: (() -> Unit)? = null,
 ) {
@@ -140,6 +190,9 @@ fun FunScreen(
     var showDateWizard by remember { mutableStateOf(false) }
     var showTripWizard by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf<Surprise?>(null) }
+    // Round 5: send the miss-you as a link the partner opens.
+    var showMissYouLink by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val surprises = settings.surprisesFor(relId)
     val unrevealed = surprises.filter { !it.revealed }
     val revealed = surprises.filter { it.revealed }
@@ -169,6 +222,40 @@ fun FunScreen(
             }
         }
         MissYouCard(settings, relId, actions, now, funType)
+        OutlinedButton(
+            onClick = { showMissYouLink = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        ) {
+            Text(stringResource(R.string.fun_miss_you_send_link))
+        }
+        if (showMissYouLink) {
+            val level = settings.missLevelFor(relId) ?: 3
+            val missTexts = listOf(
+                R.string.fun_miss_1, R.string.fun_miss_2, R.string.fun_miss_3,
+                R.string.fun_miss_4, R.string.fun_miss_5,
+            )
+            val linkMsg = "${stringResource(missTexts[(level - 1).coerceIn(0, 4)])} — " +
+                stringResource(funType.notes.first())
+            val fromName = settings.people.firstOrNull { it.isUser }?.name
+            val missYouLink = buildSurpriseLink("missyou", linkMsg, emptyList(), fromName)
+            Text(
+                missYouLink,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Text(
+                stringResource(R.string.fun_surprise_link_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            SendViaLinks(
+                settings,
+                relId,
+                context.getString(R.string.fun_surprise_share_link, missYouLink),
+            )
+        }
         Text(
             stringResource(R.string.fun_plan_title),
             style = MaterialTheme.typography.titleLarge,
@@ -221,8 +308,8 @@ fun FunScreen(
         }
         Spacer(Modifier.height(72.dp))
     }
-    if (showDateWizard) DateWizard(settings, preselectedRelationshipId = relId, directSend = planSendDirect) { showDateWizard = false }
-    if (showTripWizard) TripWizard(settings, preselectedRelationshipId = relId, directSend = planSendDirect) { showTripWizard = false }
+    if (showDateWizard) DateWizard(settings, preselectedRelationshipId = relId) { showDateWizard = false }
+    if (showTripWizard) TripWizard(settings, preselectedRelationshipId = relId) { showTripWizard = false }
     reveal?.let { s ->
         SurpriseReveal(
             surprise = s,
@@ -515,15 +602,6 @@ private val pleadingLines = listOf(
     R.string.fun_no_1, R.string.fun_no_2, R.string.fun_no_3, R.string.fun_no_4, R.string.fun_no_5,
 )
 
-private val foodOptions = listOf(
-    "kacchi" to R.string.fun_food_kacchi,
-    "khichuri" to R.string.fun_food_khichuri,
-    "grilled" to R.string.fun_food_grilled,
-    "fuchka" to R.string.fun_food_fuchka,
-    "borhani" to R.string.fun_food_borhani,
-    "falooda" to R.string.fun_food_falooda,
-)
-
 private val whoForOptions = listOf(
     "partner" to R.string.fun_who_partner,
     "family" to R.string.fun_who_family,
@@ -597,30 +675,23 @@ private fun TimePickerDialog(initial: LocalTime?, onDismiss: () -> Unit, onSave:
         }
     }
 }
-/** Date planen (rund 3, Item 6): der Absender stellt nur zusammen und schickt.
- * Die Frage mit dem ausweichenden Nein-Knopf spielt der Absender hier NICHT
- * mehr selbst — sie stellt die Plan-Seite dem Partner, wenn er den Link
- * öffnet (docs/plan/index.html, Link aus [buildPlanLink]). Mit [directSend]
- * (Miss-You-Ablauf, Item 7) geht stattdessen der fertige Plan direkt raus —
- * ohne Link und ohne Spiel-Box. */
+/** Date planen (rund 4): der Absender stellt nur die Überraschungs-Box
+ * zusammen — Nachricht + bis zu 3 Freischalt-Hinweise — und schickt sie.
+ * Datum, Uhrzeit und Essen wählt der Partner auf der Plan-Seite, wenn er
+ * den Link öffnet (docs/plan/index.html, Link aus [buildPlanLink]). Der
+ * Absender wählt hier NICHTS mehr selbst. */
 @Composable
 internal fun DateWizard(
     settings: LoveSettings,
     /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
     preselectedRelationshipId: String? = null,
-    /** Miss You: fertigen Plan direkt teilen statt Plan-Link */
-    directSend: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
     var category by remember { mutableStateOf<String?>(null) }
     var forRelId by remember { mutableStateOf(preselectedRelationshipId ?: settings.relationship.id) }
-    var date by remember { mutableStateOf<LocalDate?>(null) }
-    var time by remember { mutableStateOf<LocalTime?>(null) }
-    var foods by remember { mutableStateOf(setOf<String>()) }
-    var customMenu by remember { mutableStateOf("") }
-    var showPicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var hints by remember { mutableStateOf(listOf("", "", "")) }
     val context = LocalContext.current
     WizardDialog(R.string.fun_plan_date, onDismiss) {
         when (stage) {
@@ -629,63 +700,53 @@ internal fun DateWizard(
                 WizardNav(canNext = category != null, onBack = onDismiss, onNext = { stage = 0 })
             }
             0 -> {
-                Text(stringResource(R.string.fun_wizard_when), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(
-                    onClick = { showPicker = true },
+                Text(stringResource(R.string.fun_box_message), style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = message,
+                    onValueChange = { message = it },
+                    label = { Text(stringResource(R.string.fun_box_message_hint)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                ) {
-                    Text(date?.let { formatDate(it) } ?: stringResource(R.string.fun_wizard_date))
-                }
+                    minLines = 2,
+                    maxLines = 4,
+                )
                 Text(
-                    stringResource(R.string.fun_wizard_time),
+                    stringResource(R.string.fun_box_hints),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 16.dp),
                 )
-                OutlinedButton(
-                    onClick = { showTimePicker = true },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                ) {
-                    Text(time?.let { formatTime(it) } ?: stringResource(R.string.fun_wizard_pick_time))
+                hints.forEachIndexed { i, hint ->
+                    OutlinedTextField(
+                        value = hint,
+                        onValueChange = { value ->
+                            hints = hints.toMutableList().also { list -> list[i] = value }
+                        },
+                        label = { Text(context.getString(R.string.fun_box_hint, i + 1)) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        singleLine = true,
+                    )
                 }
+                Text(
+                    stringResource(R.string.fun_r3_plan_date_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Black.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(top = 12.dp),
+                )
                 WizardNav(
-                    canNext = date != null && time != null,
+                    canNext = true,
                     onBack = { if (preselectedRelationshipId != null) onDismiss() else stage = -1 },
                     onNext = { stage = 1 },
                 )
             }
-            1 -> {
-                Text(stringResource(R.string.fun_wizard_food), style = MaterialTheme.typography.titleMedium)
-                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    foodOptions.forEach { (id, label) ->
-                        FilterChip(
-                            selected = id in foods,
-                            onClick = { foods = if (id in foods) foods - id else foods + id },
-                            label = { Text(stringResource(label)) },
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = customMenu,
-                    onValueChange = { customMenu = it },
-                    label = { Text(stringResource(R.string.fun_wizard_custom_menu)) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    singleLine = true,
-                )
-                WizardNav(canNext = foods.isNotEmpty() || customMenu.isNotBlank(), onBack = { stage = 0 }, onNext = { stage = 2 })
-            }
             else -> {
-                val menu = (
-                    foods.map { id -> context.getString(foodOptions.first { it.first == id }.second) } +
-                        listOfNotNull(customMenu.trim().takeIf { it.isNotBlank() })
-                    ).joinToString(", ")
-                val link = if (directSend) "" else buildPlanLink("date", namesOf(settings, forRelId), date, time, menu, null)
-                val summary = context.getString(
-                    R.string.fun_date_share,
-                    date?.let { formatDate(it) }.orEmpty(),
-                    time?.let { formatTime(it) }.orEmpty(),
-                    menu,
+                val link = buildPlanLink(
+                    "date",
+                    namesOf(settings, forRelId),
+                    null, null, null, null,
+                    message.trim().takeIf { it.isNotBlank() },
+                    hints,
                 )
                 val shareMessage = context.getString(R.string.fun_date_share_link, link)
+                val hintCount = hints.count { it.isNotBlank() }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = FunBoxColor),
                     shape = RoundedCornerShape(20.dp),
@@ -699,24 +760,35 @@ internal fun DateWizard(
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            summary,
+                            context.getString(R.string.fun_box_for, namesOf(settings, forRelId)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.Black.copy(alpha = 0.75f),
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                        if (!directSend) {
+                        if (message.isNotBlank()) {
                             Text(
-                                link,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 12.dp),
+                                "“$message”",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Black.copy(alpha = 0.75f),
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        if (hintCount > 0) {
+                            Text(
+                                context.getString(R.string.fun_box_hints_count, hintCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Black.copy(alpha = 0.75f),
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         Text(
-                            stringResource(
-                                if (directSend) R.string.fun_r3_miss_you_direct_note
-                                else R.string.fun_r3_plan_partner_chooses,
-                            ),
+                            link,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        Text(
+                            stringResource(R.string.fun_r3_plan_partner_chooses),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.Black.copy(alpha = 0.6f),
                             modifier = Modifier.padding(top = 12.dp),
@@ -726,71 +798,38 @@ internal fun DateWizard(
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fun_wizard_done)) }
                     Button(
-                        onClick = { shareText(context, if (directSend) summary else shareMessage) },
+                        onClick = { shareText(context, shareMessage) },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Send, null, modifier = Modifier.size(18.dp))
                         Text(
-                            stringResource(
-                                if (directSend) R.string.fun_r3_miss_you_send_plan
-                                else R.string.fun_wizard_share,
-                            ),
+                            stringResource(R.string.fun_wizard_share),
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
                 }
+                SendViaLinks(settings, forRelId, shareMessage)
             }
         }
     }
-    if (showPicker) {
-        FunDatePickerDialog(
-            current = date ?: LocalDate.now(),
-            title = R.string.fun_wizard_date,
-            onDismiss = { showPicker = false },
-            onSave = { date = it; showPicker = false },
-        )
-    }
-    if (showTimePicker) {
-        TimePickerDialog(
-            initial = time,
-            onDismiss = { showTimePicker = false },
-            onSave = { time = it; showTimePicker = false },
-        )
-    }
 }
 
-private val destinationOptions = listOf(
-    "maldives" to R.string.fun_dest_maldives,
-    "switzerland" to R.string.fun_dest_switzerland,
-    "bali" to R.string.fun_dest_bali,
-    "paris" to R.string.fun_dest_paris,
-    "coxs" to R.string.fun_dest_coxs,
-    "sajek" to R.string.fun_dest_sajek,
-    "bandarban" to R.string.fun_dest_bandarbans,
-    "sylhet" to R.string.fun_dest_sylhet,
-    "saintmartin" to R.string.fun_dest_saintmartin,
-    "sundarbans" to R.string.fun_dest_sundarbans,
-)
-
-/** Reise planen (rund 3, Item 6): wie [DateWizard] — der Absender stellt nur
- * zusammen und schickt; die Frage stellt die Plan-Seite dem Partner. Mit
- * [directSend] (Miss-You-Ablauf, Item 7) geht der fertige Plan direkt raus. */
+/** Reise planen (rund 4): wie [DateWizard] — der Absender stellt nur die
+ * Überraschungs-Box zusammen (Nachricht + Hinweise) und schickt sie. Ort
+ * und Datum wählt der Partner auf der Plan-Seite. Der Absender wählt hier
+ * NICHTS mehr selbst. */
 @Composable
 internal fun TripWizard(
     settings: LoveSettings,
     /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
     preselectedRelationshipId: String? = null,
-    /** Miss You: fertigen Plan direkt teilen statt Plan-Link */
-    directSend: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
     var category by remember { mutableStateOf<String?>(null) }
     var forRelId by remember { mutableStateOf(preselectedRelationshipId ?: settings.relationship.id) }
-    var destination by remember { mutableStateOf<String?>(null) }
-    var localSpot by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf<LocalDate?>(null) }
-    var showPicker by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var hints by remember { mutableStateOf(listOf("", "", "")) }
     val context = LocalContext.current
     WizardDialog(R.string.fun_plan_trip, onDismiss) {
         when (stage) {
@@ -799,49 +838,53 @@ internal fun TripWizard(
                 WizardNav(canNext = category != null, onBack = onDismiss, onNext = { stage = 0 })
             }
             0 -> {
-                Text(stringResource(R.string.fun_wizard_where), style = MaterialTheme.typography.titleMedium)
-                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    destinationOptions.forEach { (id, label) ->
-                        FilterChip(
-                            selected = destination == id,
-                            onClick = { destination = id },
-                            label = { Text(stringResource(label)) },
-                        )
-                    }
-                }
+                Text(stringResource(R.string.fun_box_message), style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
-                    value = localSpot,
-                    onValueChange = { localSpot = it },
-                    label = { Text(stringResource(R.string.fun_wizard_anywhere)) },
+                    value = message,
+                    onValueChange = { message = it },
+                    label = { Text(stringResource(R.string.fun_box_message_hint)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    singleLine = true,
+                    minLines = 2,
+                    maxLines = 4,
+                )
+                Text(
+                    stringResource(R.string.fun_box_hints),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                hints.forEachIndexed { i, hint ->
+                    OutlinedTextField(
+                        value = hint,
+                        onValueChange = { value ->
+                            hints = hints.toMutableList().also { list -> list[i] = value }
+                        },
+                        label = { Text(context.getString(R.string.fun_box_hint, i + 1)) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        singleLine = true,
+                    )
+                }
+                Text(
+                    stringResource(R.string.fun_r3_plan_trip_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Black.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(top = 12.dp),
                 )
                 WizardNav(
-                    canNext = destination != null || localSpot.isNotBlank(),
+                    canNext = true,
                     onBack = { if (preselectedRelationshipId != null) onDismiss() else stage = -1 },
                     onNext = { stage = 1 },
                 )
             }
-            1 -> {
-                Text(stringResource(R.string.fun_wizard_when), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(
-                    onClick = { showPicker = true },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                ) {
-                    Text(date?.let { formatDate(it) } ?: stringResource(R.string.fun_wizard_date))
-                }
-                WizardNav(canNext = date != null, onBack = { stage = 0 }, onNext = { stage = 2 })
-            }
             else -> {
-                val where = destination?.let { id -> context.getString(destinationOptions.first { it.first == id }.second) }
-                    ?: localSpot.trim()
-                val link = if (directSend) "" else buildPlanLink("trip", namesOf(settings, forRelId), date, null, null, where)
-                val summary = context.getString(
-                    R.string.fun_trip_share,
-                    where,
-                    date?.let { formatDate(it) }.orEmpty(),
+                val link = buildPlanLink(
+                    "trip",
+                    namesOf(settings, forRelId),
+                    null, null, null, null,
+                    message.trim().takeIf { it.isNotBlank() },
+                    hints,
                 )
                 val shareMessage = context.getString(R.string.fun_trip_share_link, link)
+                val hintCount = hints.count { it.isNotBlank() }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = FunBoxColor),
                     shape = RoundedCornerShape(20.dp),
@@ -855,24 +898,35 @@ internal fun TripWizard(
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            summary,
+                            context.getString(R.string.fun_box_for, namesOf(settings, forRelId)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.Black.copy(alpha = 0.75f),
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                        if (!directSend) {
+                        if (message.isNotBlank()) {
                             Text(
-                                link,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 12.dp),
+                                "“$message”",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Black.copy(alpha = 0.75f),
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        if (hintCount > 0) {
+                            Text(
+                                context.getString(R.string.fun_box_hints_count, hintCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Black.copy(alpha = 0.75f),
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         Text(
-                            stringResource(
-                                if (directSend) R.string.fun_r3_miss_you_direct_note
-                                else R.string.fun_r3_plan_partner_chooses,
-                            ),
+                            link,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        Text(
+                            stringResource(R.string.fun_r3_plan_partner_chooses),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.Black.copy(alpha = 0.6f),
                             modifier = Modifier.padding(top = 12.dp),
@@ -882,29 +936,19 @@ internal fun TripWizard(
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fun_wizard_done)) }
                     Button(
-                        onClick = { shareText(context, if (directSend) summary else shareMessage) },
+                        onClick = { shareText(context, shareMessage) },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Send, null, modifier = Modifier.size(18.dp))
                         Text(
-                            stringResource(
-                                if (directSend) R.string.fun_r3_miss_you_send_plan
-                                else R.string.fun_wizard_share,
-                            ),
+                            stringResource(R.string.fun_wizard_share),
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
                 }
+                SendViaLinks(settings, forRelId, shareMessage)
             }
         }
-    }
-    if (showPicker) {
-        FunDatePickerDialog(
-            current = date ?: LocalDate.now(),
-            title = R.string.fun_wizard_date,
-            onDismiss = { showPicker = false },
-            onSave = { date = it; showPicker = false },
-        )
     }
 }
 
@@ -926,6 +970,10 @@ internal fun SurpriseComposer(
     var occasion by remember { mutableStateOf(preselectedOccasion ?: SurpriseOccasions.JUST_BECAUSE) }
     var customOccasion by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    // Round 5: unlock hints for the surprise page, like the plan wizards.
+    var hints by remember { mutableStateOf(listOf("", "", "")) }
+    var sent by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val isPaired = pairedIds.contains(forRelId)
     WizardDialog(R.string.fun_surprise_send, onDismiss) {
         when (stage) {
@@ -933,7 +981,46 @@ internal fun SurpriseComposer(
                 WhoForStep(settings, category, { category = it }, forRelId, { forRelId = it })
                 WizardNav(canNext = category != null, onBack = onDismiss, onNext = { stage = 0 })
             }
-            else -> {
+            else -> if (sent) {
+                // Round 5: the partner opens a LINK, plays the fun tricks
+                // there, and sets a date or plans a trip — so the sent text
+                // is the surprise link, not the plain message.
+                val finalOccasion = if (occasion == SurpriseOccasions.CUSTOM) {
+                    customOccasion.trim().take(40).ifBlank { SurpriseOccasions.JUST_BECAUSE }
+                } else {
+                    occasion
+                }
+                val fromName = settings.people.firstOrNull { it.isUser }?.name
+                val link = buildSurpriseLink(finalOccasion, message.trim(), hints, fromName)
+                Text(
+                    stringResource(R.string.fun_surprise_sent),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    link,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    stringResource(R.string.fun_surprise_link_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                val shareMessage = context.getString(R.string.fun_surprise_share_link, link)
+                SendViaLinks(settings, forRelId, shareMessage)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { shareText(context, shareMessage) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.fun_send_share)) }
+                    Button(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.fun_wizard_done))
+                    }
+                }
+            } else {
                 Text(stringResource(R.string.fun_surprise_occasion), style = MaterialTheme.typography.titleMedium)
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (SurpriseOccasions.ALL + SurpriseOccasions.CUSTOM).forEach { occ ->
@@ -961,6 +1048,22 @@ internal fun SurpriseComposer(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     minLines = 3,
                 )
+                Text(
+                    stringResource(R.string.fun_box_hints),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                hints.forEachIndexed { i, hint ->
+                    OutlinedTextField(
+                        value = hint,
+                        onValueChange = { value ->
+                            hints = hints.toMutableList().also { list -> list[i] = value }
+                        },
+                        label = { Text(context.getString(R.string.fun_box_hint, i + 1)) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        singleLine = true,
+                    )
+                }
                 if (!isPaired) {
                     Text(
                         stringResource(R.string.fun_surprise_not_paired),
@@ -980,7 +1083,7 @@ internal fun SurpriseComposer(
                             Surprise(relationshipId = forRelId, occasion = finalOccasion, message = message.trim(), from = null),
                             forRelId,
                         )
-                        onDismiss()
+                        sent = true
                     },
                     enabled = message.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),

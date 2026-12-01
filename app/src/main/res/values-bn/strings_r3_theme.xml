@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bengali names for the combined theme picker (see values/strings_r3_theme.xml). -->
+<resources>
+    <string name="preset_default">ডিফল্ট</string>
+    <string name="preset_dark_green">গাঢ় সবুজ</string>
+    <string name="preset_moss_green">শ্যাওলা সবুজ</string>
+    <string name="preset_beige">বেইজ</string>
+    <string name="preset_rosy_brown">গোলাপি-বাদামি</string>
+    <string name="preset_midnight_green">মধ্যরাতের সবুজ</string>
+</resources>

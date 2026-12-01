@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Days — a surprise for you</title>
+<meta name="description" content="Someone made a surprise for you with Our Days. Open it?">
+<meta name="theme-color" content="#0F0C20">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: #0F0C20;
+    background-image:
+      radial-gradient(600px 300px at 85% -10%, rgba(255, 77, 141, .25), transparent 60%),
+      radial-gradient(700px 350px at -10% 110%, rgba(124, 93, 250, .30), transparent 60%);
+    color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px 16px;
+  }
+  .card {
+    width: 100%; max-width: 480px;
+    background: rgba(255, 255, 255, .08);
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 28px;
+    padding: 32px 24px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    position: relative;
+    overflow: hidden;
+  }
+  .for { color: #FFB2B9; font-size: 15px; margin: 0 0 8px; }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0; }
+  .plea { color: #FFB2B9; min-height: 24px; margin: 14px 0 0; font-size: 17px; }
+  .buttons { display: flex; gap: 16px; justify-content: center; margin-top: 28px; position: relative; min-height: 52px; }
+  button {
+    font: inherit; font-size: 18px; font-weight: 600;
+    border: 0; border-radius: 999px; padding: 14px 32px; cursor: pointer;
+  }
+  .yes { background: #FF4D8D; color: #fff; box-shadow: 0 8px 24px rgba(255, 77, 141, .45); }
+  .no { background: #E5484D; color: #fff; position: relative; transition: transform .18s ease; }
+  .gold { background: #FFB703; color: #1a1a1a; box-shadow: 0 8px 24px rgba(255, 183, 3, .35); }
+  .summary { text-align: left; margin-top: 20px; }
+  .summary h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: #F5C86B; margin: 0 0 12px; text-align: center; }
+  .row { display: flex; gap: 12px; padding: 10px 4px; border-top: 1px solid rgba(255, 255, 255, .12); font-size: 17px; }
+  .row:first-of-type { border-top: 0; }
+  .row .k { color: rgba(255, 255, 255, .65); min-width: 96px; }
+  .row .v { font-weight: 600; }
+  .msg { margin-top: 16px; font-style: italic; color: rgba(255, 255, 255, .85); font-size: 17px; }
+  .hearts { font-size: 40px; margin-bottom: 8px; }
+  .foot { margin-top: 28px; font-size: 13px; color: rgba(255, 255, 255, .5); }
+  .foot a { color: #FFB2B9; }
+  .hidden { display: none; }
+  .heart { position: absolute; font-size: 22px; opacity: 0; animation: float 2.6s ease-out forwards; pointer-events: none; }
+  @keyframes float {
+    0% { opacity: 0; transform: translateY(0) scale(.6); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-120px) scale(1.2); }
+  }
+  .hints { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+  .hintBtn {
+    background: rgba(255, 255, 255, .1); color: #fff;
+    border: 1px solid rgba(255, 255, 255, .2);
+    font-size: 16px; padding: 12px 20px; border-radius: 16px;
+  }
+  .hintBtn.revealed { background: rgba(255, 183, 3, .18); border-color: rgba(255, 183, 3, .6); }
+  .pick { text-align: left; margin-top: 20px; }
+  .pick h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: #F5C86B; margin: 20px 0 8px; text-align: center; }
+  .pick label { display: block; font-size: 15px; color: rgba(255, 255, 255, .65); margin: 16px 0 6px; }
+  .pick input {
+    width: 100%; font: inherit; font-size: 17px; color: #fff;
+    background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 14px; padding: 12px 14px; color-scheme: dark;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip {
+    background: rgba(255, 255, 255, .1); color: #fff;
+    border: 1px solid rgba(255, 255, 255, .25);
+    font-size: 15px; padding: 9px 16px; border-radius: 999px;
+  }
+  .chip.sel { background: #FF4D8D; border-color: #FF4D8D; }
+  .pick .buttons { margin-top: 24px; }
+  .note { margin-top: 16px; font-size: 15px; color: rgba(255, 255, 255, .65); }
+  .shareRow { margin-top: 24px; }
+  .occasion { color: #F5C86B; font-size: 15px; text-transform: uppercase; letter-spacing: .12em; margin: 0 0 8px; }
+  .revealMsg { margin-top: 16px; font-size: 19px; line-height: 1.5; color: rgba(255, 255, 255, .92); }
+</style>
+</head>
+<body>
+<main class="card" id="card">
+  <div id="locked">
+    <div class="hearts">🎁</div>
+    <p class="for" id="lockedFor"></p>
+    <h1>A surprise for you!</h1>
+    <div class="hints" id="hints"></div>
+    <div class="buttons">
+      <button class="yes" id="openBoxBtn" type="button">Open the box 🎁</button>
+    </div>
+  </div>
+  <div id="ask" class="hidden">
+    <div class="hearts">💗</div>
+    <h1>Will you open it?</h1>
+    <p class="plea" id="plea"></p>
+    <div class="buttons">
+      <button class="yes" id="yesBtn" type="button">Yes 💖</button>
+      <button class="no" id="noBtn" type="button">No</button>
+    </div>
+  </div>
+  <div id="reveal" class="hidden">
+    <div class="hearts">💖</div>
+    <p class="occasion" id="revealOccasion"></p>
+    <h1 id="revealTitle"></h1>
+    <p class="revealMsg" id="revealMsg"></p>
+    <div class="buttons">
+      <button class="gold" id="setDateBtn" type="button">Set a date 📅</button>
+      <button class="gold" id="planTripBtn" type="button">Plan a trip ✈️</button>
+    </div>
+    <p class="note">Or just enjoy the surprise — no need to pick anything.</p>
+  </div>
+  <div id="pick" class="hidden">
+    <div class="hearts">💗</div>
+    <h1 id="pickTitle"></h1>
+    <div class="pick">
+      <h2>Your choice</h2>
+      <label for="pickDate">Pick a date</label>
+      <input type="date" id="pickDate">
+      <div id="timeWrap">
+        <label for="pickTime">Pick a time</label>
+        <input type="time" id="pickTime" value="19:00">
+      </div>
+      <div id="foodWrap">
+        <label>What shall we eat?</label>
+        <div class="chips" id="foodChips"></div>
+      </div>
+      <div id="destWrap" class="hidden">
+        <label>Where shall we go?</label>
+        <div class="chips" id="destChips"></div>
+      </div>
+      <div class="buttons">
+        <button class="yes" id="confirmPickBtn" type="button">That's my choice 💖</button>
+      </div>
+    </div>
+  </div>
+  <div id="done" class="hidden">
+    <div class="hearts">🎉</div>
+    <h1>It's a plan!</h1>
+    <div class="summary">
+      <h2>Your choice</h2>
+      <div id="summaryRows"></div>
+    </div>
+    <p class="note">Send this back so they know what you picked.</p>
+    <div class="shareRow">
+      <button class="gold" id="shareBackBtn" type="button">Share my choice back 💌</button>
+    </div>
+    <p class="note hidden" id="copiedNote">Copied — paste it in your chat.</p>
+  </div>
+  <p class="foot">Made with <a href="https://mdtowfiqul.github.io/Our-Days/">Our Days</a> 💗</p>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  function param(name) { var v = params.get(name); return v == null ? "" : v; }
+  function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
+  function show(id) { document.getElementById(id).classList.remove("hidden"); }
+  function hide(id) { document.getElementById(id).classList.add("hidden"); }
+
+  var OCCASIONS = {
+    proposal: "A proposal 💍",
+    birthday: "Happy birthday! 🎂",
+    eid: "Eid Mubarak! 🌙",
+    anniversary: "Happy anniversary! 💐",
+    just_because: "Just because 💗",
+    missyou: "I miss you 💗"
+  };
+  var occasion = param("occasion") || "just_because";
+  var msg = param("msg");
+  var from = param("from");
+  var hints = [param("hint1"), param("hint2"), param("hint3")].filter(function (h) { return h !== ""; });
+
+  var occasionTitle = OCCASIONS[occasion] || occasion;
+  setText("lockedFor", from ? ("From " + from) : "");
+  setText("revealOccasion", occasionTitle);
+  setText("revealTitle", occasion === "missyou" ? "They miss you!" : "Your surprise is here!");
+  setText("revealMsg", msg);
+
+  var hintsBox = document.getElementById("hints");
+  hints.forEach(function (hint, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "hintBtn";
+    b.textContent = "Hint " + (i + 1) + " — tap to reveal";
+    b.addEventListener("click", function () {
+      b.textContent = hint;
+      b.classList.add("revealed");
+    });
+    hintsBox.appendChild(b);
+  });
+
+  // The ask: No dodges, Yes reveals.
+  var pleas = ["Please?", "Pretty please?", "It is a nice one, I promise!", "You know you want to!", "Just one tap!"];
+  var pleaIndex = 0;
+  var noBtn = document.getElementById("noBtn");
+  function dodgeNo() {
+    setText("plea", pleas[pleaIndex % pleas.length]);
+    pleaIndex++;
+    var dx = (Math.random() * 120 - 60).toFixed(0);
+    var dy = (Math.random() * 40 - 20).toFixed(0);
+    noBtn.style.transform = "translate(" + dx + "px," + dy + "px)";
+  }
+  noBtn.addEventListener("click", dodgeNo);
+  noBtn.addEventListener("mouseover", dodgeNo);
+  document.getElementById("openBoxBtn").addEventListener("click", function () {
+    hide("locked"); show("ask");
+  });
+  document.getElementById("yesBtn").addEventListener("click", function () {
+    hide("ask"); show("reveal");
+    burstHearts();
+  });
+  function burstHearts() {
+    var card = document.getElementById("card");
+    ["💗", "💖", "🎉", "💝", "✨"].forEach(function (emoji, i) {
+      setTimeout(function () {
+        var s = document.createElement("span");
+        s.className = "heart";
+        s.textContent = emoji;
+        s.style.left = (15 + Math.random() * 70) + "%";
+        s.style.top = "70%";
+        card.appendChild(s);
+        setTimeout(function () { s.remove(); }, 2700);
+      }, i * 160);
+    });
+  }
+
+  // Partner picks a date or a trip, then shares the choice back.
+  var pickKind = "date";
+  var foodPick = "";
+  var destPick = "";
+  var FOODS = ["Biryani", "Kacchi", "Pizza", "Burger", "Fuchka", "Homemade"];
+  var DESTS = ["Cox's Bazar", "Sajek", "Bandarban", "Sylhet", "Saint Martin's", "Sundarbans"];
+  function chips(boxId, items, onPick) {
+    var box = document.getElementById(boxId);
+    box.innerHTML = "";
+    items.forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = item;
+      b.addEventListener("click", function () {
+        Array.prototype.forEach.call(box.children, function (c) { c.classList.remove("sel"); });
+        b.classList.add("sel");
+        onPick(item);
+      });
+      box.appendChild(b);
+    });
+  }
+  function openPick(kind) {
+    pickKind = kind;
+    hide("reveal");
+    setText("pickTitle", kind === "date" ? "Set our date" : "Plan our trip");
+    document.getElementById("timeWrap").classList.toggle("hidden", kind !== "date");
+    document.getElementById("foodWrap").classList.toggle("hidden", kind !== "date");
+    document.getElementById("destWrap").classList.toggle("hidden", kind !== "trip");
+    if (kind === "date") chips("foodChips", FOODS, function (v) { foodPick = v; });
+    if (kind === "trip") chips("destChips", DESTS, function (v) { destPick = v; });
+    show("pick");
+  }
+  document.getElementById("setDateBtn").addEventListener("click", function () { openPick("date"); });
+  document.getElementById("planTripBtn").addEventListener("click", function () { openPick("trip"); });
+  document.getElementById("confirmPickBtn").addEventListener("click", function () {
+    var date = document.getElementById("pickDate").value;
+    if (!date) { alert("Pick a date first 🙂"); return; }
+    var rows = document.getElementById("summaryRows");
+    rows.innerHTML = "";
+    function row(k, v) {
+      var d = document.createElement("div");
+      d.className = "row";
+      var kEl = document.createElement("span"); kEl.className = "k"; kEl.textContent = k;
+      var vEl = document.createElement("span"); vEl.className = "v"; vEl.textContent = v;
+      d.appendChild(kEl); d.appendChild(vEl);
+      rows.appendChild(d);
+    }
+    row("Plan", pickKind === "date" ? "Date" : "Trip");
+    row("Date", date);
+    if (pickKind === "date") {
+      row("Time", document.getElementById("pickTime").value || "—");
+      row("Food", foodPick || "—");
+    } else {
+      row("Place", destPick || "—");
+    }
+    hide("pick"); show("done");
+  });
+  document.getElementById("shareBackBtn").addEventListener("click", function () {
+    var rows = Array.prototype.map.call(document.querySelectorAll("#summaryRows .row"), function (r) {
+      return r.textContent;
+    }).join("\n");
+    var text = "My choice from your surprise! 💗\n" + rows;
+    if (navigator.share) {
+      navigator.share({ text: text }).catch(function () {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {
+        document.getElementById("copiedNote").classList.remove("hidden");
+      });
+    }
+  });
+})();
+</script>
+</body>
+</html>

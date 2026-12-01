@@ -1,5 +1,6 @@
 package app.ourdays.ui
 
+import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -117,6 +118,8 @@ import androidx.compose.material.icons.rounded.CardGiftcard
 import app.ourdays.data.REMIND_OPTIONS
 import app.ourdays.data.AutoBackup
 import app.ourdays.data.Premium
+import app.ourdays.billing.BuyResult
+import app.ourdays.billing.unlockPremium
 import app.ourdays.cloud.RedeemClient
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Alarm
@@ -865,7 +868,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     premiumLimit = null
                     page = SettingsPage.Premium
-                }) { Text(stringResource(R.string.premium_redeem_button)) }
+                }) { Text(stringResource(R.string.premium_get_button)) }
             },
             dismissButton = { TextButton(onClick = { premiumLimit = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -1185,11 +1188,14 @@ private fun PhotoThumb(photoPath: String?, name: String, modifier: Modifier = Mo
 @Composable
 private fun RedeemPage(isPremium: Boolean) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val scope = rememberCoroutineScope()
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
+    var buyBusy by remember { mutableStateOf(false) }
+    var buyFailed by remember { mutableStateOf(false) }
     val unlocked = isPremium || done
     // Tastatur: Die Seite liegt in der scrollbarren Spalte von SettingsScreen;
     // imePadding vergrössert den Scrollbereich um die Tastaturhöhe, damit das
@@ -1260,6 +1266,56 @@ private fun RedeemPage(isPremium: Boolean) {
             Divider()
             PremiumFeature(Icons.Rounded.Call, R.string.premium_feature_calls, R.string.premium_feature_calls_sub, comingSoon = true)
         }
+        // Kaufen — nur in der Play-Variante (HAS_PREMIUM), nicht in
+        // GitHub-/F-Droid-Builds und nicht in Debug-Builds anderer Varianten.
+        if (!unlocked && BuildConfig.HAS_PREMIUM) {
+            Section(stringResource(R.string.premium_buy_title)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(R.string.premium_buy_sub),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (buyFailed) {
+                        Text(
+                            stringResource(R.string.premium_buy_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val act = activity ?: return@Button
+                            buyBusy = true
+                            buyFailed = false
+                            scope.launch {
+                                when (unlockPremium(context, act)) {
+                                    BuyResult.SUCCESS -> done = true
+                                    BuyResult.ERROR -> buyFailed = true
+                                    BuyResult.CANCELLED -> Unit
+                                }
+                                buyBusy = false
+                            }
+                        },
+                        enabled = !buyBusy && activity != null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (buyBusy) {
+                            CircularProgressIndicator(Modifier.padding(4.dp).size(18.dp))
+                        } else {
+                            Text(stringResource(R.string.premium_buy_button))
+                        }
+                    }
+                    if (buyBusy) {
+                        Text(
+                            stringResource(R.string.premium_buy_busy),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
         // Code einlösen — unveränderte Logik
         Section(stringResource(R.string.premium_redeem_title)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1329,11 +1385,6 @@ private fun RedeemPage(isPremium: Boolean) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        stringResource(R.string.premium_no_purchase),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }

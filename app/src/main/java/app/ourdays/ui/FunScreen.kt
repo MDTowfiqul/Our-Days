@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import app.ourdays.data.FunFeature
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Surprise
 import app.ourdays.data.SurpriseOccasions
@@ -190,6 +191,8 @@ fun FunScreen(
     var showDateWizard by remember { mutableStateOf(false) }
     var showTripWizard by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf<Surprise?>(null) }
+    // Once-a-day free gate for plan-a-date / plan-a-trip (premium work, Dec 1).
+    val funGate = rememberFunGate()
     // Round 5: send the miss-you as a link the partner opens.
     var showMissYouLink by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -261,8 +264,8 @@ fun FunScreen(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
         )
-        FunActionCard(Icons.Rounded.CalendarMonth, stringResource(funType.planDate), stringResource(R.string.fun_r3_plan_date_sub)) { showDateWizard = true }
-        FunActionCard(Icons.Rounded.FlightTakeoff, stringResource(R.string.fun_plan_trip), stringResource(R.string.fun_r3_plan_trip_sub)) { showTripWizard = true }
+        FunActionCard(Icons.Rounded.CalendarMonth, stringResource(funType.planDate), stringResource(R.string.fun_r3_plan_date_sub)) { funGate.tryOpen(FunFeature.DATE) { showDateWizard = true } }
+        FunActionCard(Icons.Rounded.FlightTakeoff, stringResource(R.string.fun_plan_trip), stringResource(R.string.fun_r3_plan_trip_sub)) { funGate.tryOpen(FunFeature.TRIP) { showTripWizard = true } }
         if (unrevealed.isNotEmpty()) {
             Text(
                 stringResource(R.string.fun_surprise_for_you),
@@ -310,6 +313,9 @@ fun FunScreen(
     }
     if (showDateWizard) DateWizard(settings, preselectedRelationshipId = relId) { showDateWizard = false }
     if (showTripWizard) TripWizard(settings, preselectedRelationshipId = relId) { showTripWizard = false }
+    FunUpsellDialog(funGate) { feature ->
+        if (feature == FunFeature.DATE) showDateWizard = true else showTripWizard = true
+    }
     reveal?.let { s ->
         SurpriseReveal(
             surprise = s,

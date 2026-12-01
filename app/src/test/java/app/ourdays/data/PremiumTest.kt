@@ -67,6 +67,29 @@ class PremiumTest {
     }
 
     @Test
+    fun entitlementCodecRoundtripAndBadInput() {
+        val original = PremiumEntitlement("GPA.1234-5678", 1723456789000, "play")
+        assertEquals(original, PremiumEntitlementCodec.decode(PremiumEntitlementCodec.encode(original)))
+        assertNull(PremiumEntitlementCodec.decode(null))
+        assertNull(PremiumEntitlementCodec.decode(""))
+        assertNull(PremiumEntitlementCodec.decode("kein json"))
+        assertNull(PremiumEntitlementCodec.decode("""{"at":5,"src":"play"}"""))
+        val code = PremiumEntitlement("code:ABCD-1234", 1000, "code")
+        assertEquals(code, PremiumEntitlementCodec.decode(PremiumEntitlementCodec.encode(code)))
+    }
+
+    @Test
+    fun funDailyAllowed() {
+        // Never used, or used on another day: free users may use it
+        assertTrue(Premium.funDailyAllowed(null, "2026-12-01", false))
+        assertTrue(Premium.funDailyAllowed("2026-11-30", "2026-12-01", false))
+        // Used today already: free users are blocked, premium is not
+        assertFalse(Premium.funDailyAllowed("2026-12-01", "2026-12-01", false))
+        assertTrue(Premium.funDailyAllowed("2026-12-01", "2026-12-01", true))
+        assertTrue(Premium.funDailyAllowed(null, "2026-12-01", true))
+    }
+
+    @Test
     fun isUsable() {
         val now = 1_700_000_000_000L
         assertTrue(RedeemCode(5, 0).isUsable(now))

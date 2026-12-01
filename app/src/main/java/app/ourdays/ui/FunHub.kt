@@ -49,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.ourdays.data.FunFeature
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Pairing
 import app.ourdays.data.SurpriseOccasions
@@ -163,6 +164,8 @@ fun FunTab(
 ) {
     var section by remember { mutableStateOf<FunSection?>(null) }
     var showContacts by remember { mutableStateOf(false) }
+    // Once-a-day free gate for Miss You / Send love (premium work, Dec 1).
+    val funGate = rememberFunGate()
     // Send-Love-Ablauf (rund 7): eine Box wie Miss You — erst die Person,
     // dann der Anlass, dann der Komponist (mit der Beziehung schon gewählt).
     var sendLoveOpen by remember { mutableStateOf(false) }
@@ -172,13 +175,15 @@ fun FunTab(
     var missYouOpen by remember { mutableStateOf(false) }
     var missYouPersonId by remember { mutableStateOf<String?>(null) }
     val inSection = section != null || showContacts ||
-        missYouOpen || sendLoveOpen || surprisePick != null
+        missYouOpen || sendLoveOpen || surprisePick != null ||
+        funGate.upsellFeature != null
     LaunchedEffect(inSection) { onInSectionChange(inSection) }
     BackHandler(
         enabled = showContacts || missYouOpen || sendLoveOpen || surprisePick != null ||
-            section != null,
+            section != null || funGate.upsellFeature != null,
     ) {
         when {
+            funGate.upsellFeature != null -> funGate.dismissUpsell()
             showContacts -> showContacts = false
             missYouPersonId != null -> missYouPersonId = null
             missYouOpen -> missYouOpen = false
@@ -271,8 +276,16 @@ fun FunTab(
                         settings,
                         settings.relationship.id,
                         onBack = { section = null },
-                        onSendLove = { sendLoveOpen = true; sendLovePersonId = null },
-                        onMissYou = { missYouOpen = true; missYouPersonId = null },
+                        onSendLove = {
+                            funGate.tryOpen(FunFeature.LOVE) {
+                                sendLoveOpen = true; sendLovePersonId = null
+                            }
+                        },
+                        onMissYou = {
+                            funGate.tryOpen(FunFeature.MISS) {
+                                missYouOpen = true; missYouPersonId = null
+                            }
+                        },
                     )
                 }
                 else -> {
@@ -319,6 +332,13 @@ fun FunTab(
                     onBack = { section = null },
                 )
             }
+        }
+    }
+    FunUpsellDialog(funGate) { feature ->
+        if (feature == FunFeature.MISS) {
+            missYouOpen = true; missYouPersonId = null
+        } else {
+            sendLoveOpen = true; sendLovePersonId = null
         }
     }
 }

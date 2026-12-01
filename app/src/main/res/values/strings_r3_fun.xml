@@ -10,6 +10,14 @@
     <string name="fun_miss_you_pick_person">Who do you miss?</string>
     <string name="fun_miss_you_person">Missing %1$s</string>
     <string name="fun_miss_you_sub">How long it\'s been, and a little love</string>
+    <string name="fun_miss_you_send_link">Send this miss-you as a link</string>
+
+    <!-- Round 5: games / Focus / Watch ask who it is with first -->
+    <string name="fun_activity_pick_person">Who is it with?</string>
+    <string name="watch_url_hint">Paste a YouTube link or search</string>
+    <string name="watch_browser_go">Go</string>
+    <string name="fun_surprise_link_hint">Your partner opens the link, plays the fun tricks, and sets a date or plans a trip there.</string>
+    <string name="fun_quick_chat_no_partner">No partner in this relationship yet — add a person in Settings → People.</string>
 
     <!-- Item 6: sender customises, partner opens the plan and chooses -->
     <string name="fun_r3_plan_date_sub">Pick a time and food — your partner opens the plan and chooses</string>
@@ -19,4 +27,50 @@
     <!-- Item 7: Miss You plans go out as the finished plan, with no game box -->
     <string name="fun_r3_miss_you_direct_note">Sent as it is — no game box, just the finished plan.</string>
     <string name="fun_r3_miss_you_send_plan">Send the plan</string>
+
+    <!-- Round 4: the sender only customises the surprise box — the partner
+         picks date, time and food (or place and date) on the plan page. -->
+    <string name="fun_box_message">Your message</string>
+    <string name="fun_box_message_hint">Write a sweet message for the box</string>
+    <string name="fun_box_hints">Unlock hints (optional)</string>
+    <string name="fun_box_hint">Hint %1$d</string>
+    <string name="fun_box_hints_count">%1$d unlock hints</string>
+    <string name="fun_box_for">A surprise box for %1$s</string>
+
+    <!-- Round 4: send a surprise or a plan box through the person's own
+         messaging links (WhatsApp / Messenger / Telegram). -->
+    <string name="fun_send_via">Send via</string>
+    <string name="fun_send_whatsapp">WhatsApp</string>
+    <string name="fun_send_messenger">Messenger</string>
+    <string name="fun_send_telegram">Telegram</string>
+    <string name="fun_send_share">Share…</string>
+    <string name="fun_send_no_links">No messaging link saved for %1$s — add one in their profile.</string>
+    <string name="fun_surprise_sent">Surprise sent!</string>
+
+    <!-- Round 7: one "Send love" box, works like Miss You -->
+    <string name="fun_send_love_title">Send love</string>
+    <string name="fun_send_love_sub">A message that opens with a little game</string>
+    <string name="fun_send_love_pick_person">Who is it for?</string>
+    <string name="fun_send_love_pick_occasion">Pick an occasion</string>
+
+    <!-- Round 7: third-party games — online (long distance) or together -->
+    <string name="fun_games_online_title">Play online</string>
+    <string name="fun_games_online_sub">Long distance — each on your own phone</string>
+    <string name="fun_games_together_title">Play together</string>
+    <string name="fun_games_together_sub">Close by — one phone, one screen</string>
+    <string name="fun_game_site_pair2play">Would You Rather, Truth or Dare, Two Truths and more — room code, no account</string>
+    <string name="fun_game_site_lichess">Chess — challenge a friend with a link, no ads</string>
+    <string name="fun_game_site_skribbl">Draw and guess — private room, share the link</string>
+    <string name="fun_game_site_movmash">Connect 4, Ludo, Jigsaw — share the room link</string>
+    <string name="fun_game_site_1v1lol">Build and shoot — private room code</string>
+    <string name="fun_game_site_poki">130+ two-player games on one screen</string>
+    <string name="fun_game_site_crazygames">200+ two-player games, local and online</string>
+    <string name="fun_game_site_2player_online">2-player games, unblocked</string>
+
+    <!-- Round 7: the shared browser for games, Watch2Gether and the study room -->
+    <string name="fun_site_url_hint">Paste a link or room link</string>
+
+    <!-- Contacts page (TDLib removal): pick a person, then pick the app. -->
+    <string name="fun_contacts_title">Contacts</string>
+    <string name="fun_contacts_message_title">Message %1$s</string>
 </resources>

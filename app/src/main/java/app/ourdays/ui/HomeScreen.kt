@@ -208,6 +208,10 @@ fun HomeScreen(
             pager,
             Modifier.fillMaxSize(),
             userScrollEnabled = !(pages.getOrNull(pager.currentPage) == HomePage.Fun && funInSection),
+            // Round 7: the tab swipe lagged because each page was first
+            // composed only when the swipe reached it. Keeping one page
+            // ready on each side makes the swipe smooth.
+            beyondViewportPageCount = 1,
         ) { page ->
             // getOrNull statt direktem Zugriff: Bis der LaunchedEffect oben den
             // Blättern-Zustand zurücksetzt, kann die Seite schon weg sein.

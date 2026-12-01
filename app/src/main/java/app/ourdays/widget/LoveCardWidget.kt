@@ -41,10 +41,11 @@ import java.time.temporal.ChronoUnit
 class LoveCardWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Exact
+    override val stateDefinition = androidx.glance.state.PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val settings = LoveRepository(context).current().forWidget()
-        provideContent { LoveCardContent(settings) }
+        provideContent { LoveCardContent(effectiveWidgetSettings(settings)) }
     }
 }
 
@@ -67,6 +68,11 @@ private fun LoveCardContent(settings: LoveSettings) {
     }
 
     R3Card(actionStartActivity<MainActivity>()) {
+        // Round 4: connection switcher on top, when there is room for it.
+        if (tall) {
+            R3Switcher(settings, "love")
+            Spacer(GlanceModifier.height(4.dp))
+        }
         // Names with a small drawn heart between them, like the old card
         Row(verticalAlignment = Alignment.CenterVertically) {
             val names = settings.shownNames().let { if (it.size > 3) listOf(Names.join(it)) else it }

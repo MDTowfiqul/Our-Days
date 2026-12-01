@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Fun rebuild round 3, item 2 (theme redesign) — all new strings live here, so
-  res/values/strings.xml is never touched. English only; no Bengali file needed.
-  The picker shows colour circles, not names, so these strings are only used
-  for accessibility descriptions (and by the Settings/Onboarding background
-  dialogs, which still show preset names).
+  res/values/strings.xml is never touched. The combined theme picker shows the
+  names, so values-bn/strings_r3_theme.xml holds the Bengali names.
 -->
 <resources>
     <!-- Theme background presets (Theme.kt: Presets). Index 0 is the default. -->

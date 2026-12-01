@@ -395,11 +395,56 @@ class LoveRepository(private val context: Context) {
         val clean = person.copy(
             name = person.name.trim().take(PeopleCodec.MAX_NAME),
             pronouns = person.pronouns.trim().take(PeopleCodec.MAX_NAME),
+            relation = person.relation.trim().takeIf { PersonRelation.isKnown(it) }.orEmpty(),
+            relationLabel = person.relationLabel.trim().take(PeopleCodec.MAX_NAME),
+            gender = person.gender.trim().takeIf { it in listOf("female", "male") }.orEmpty(),
+            description = person.description.trim().take(PeopleCodec.MAX_DESCRIPTION),
+            whatsapp = person.whatsapp.trim().take(PeopleCodec.MAX_NAME),
+            messenger = person.messenger.trim().take(PeopleCodec.MAX_NAME),
+            telegram = person.telegram.trim().take(PeopleCodec.MAX_NAME),
         )
-        val list = if (people.any { it.id == clean.id }) {
+        // Genau ein Mensch ist der Nutzer selbst — wer das wird, löst die anderen ab.
+        val list = (if (people.any { it.id == clean.id }) {
             people.map { if (it.id == clean.id) clean else it }
         } else {
             people + clean
+        }).map { if (clean.isUser && it.id != clean.id) it.copy(isUser = false) else it }
+        prefs.writeModel(list, relationships)
+    }
+
+    /** Profil- oder Titelbild eines Menschen (kind = "profile" | "cover"): kopiert in den App-Speicher. */
+    suspend fun setPersonPhoto(personId: String, kind: String, uri: Uri): String? {
+        val dir = File(context.filesDir, "persons").apply { mkdirs() }
+        val target = withContext(Dispatchers.IO) {
+            val file = File(dir, "person_${personId}_${kind}_${System.currentTimeMillis()}.jpg")
+            if (!PhotoShrink.copy(context, uri, file)) return@withContext null
+            file
+        } ?: return null
+        context.dataStore.edit { prefs ->
+            val (people, relationships) = prefs.model()
+            val list = people.map { p ->
+                if (p.id != personId) return@map p
+                val old = if (kind == "cover") p.coverPhoto else p.profilePhoto
+                old?.let { File(it).delete() }
+                if (kind == "cover") p.copy(coverPhoto = target.absolutePath) else p.copy(profilePhoto = target.absolutePath)
+            }
+            prefs.writeModel(list, relationships)
+        }
+        return target.absolutePath
+    }
+
+    /** Entfernt das Profil- oder Titelbild eines Menschen. */
+    suspend fun removePersonPhoto(personId: String, kind: String) = context.dataStore.edit { prefs ->
+        val (people, relationships) = prefs.model()
+        val list = people.map { p ->
+            if (p.id != personId) return@map p
+            if (kind == "cover") {
+                p.coverPhoto?.let { File(it).delete() }
+                p.copy(coverPhoto = null)
+            } else {
+                p.profilePhoto?.let { File(it).delete() }
+                p.copy(profilePhoto = null)
+            }
         }
         prefs.writeModel(list, relationships)
     }
@@ -988,6 +1033,12 @@ class LoveRepository(private val context: Context) {
     suspend fun setFont(id: String) = context.dataStore.edit { it[Keys.font] = id }
 
     suspend fun setTheme(id: String) = context.dataStore.edit { it[Keys.theme] = id }
+
+    /** Ein Motiv in einem Schritt: Farbschema und Hintergrund zusammen speichern. */
+    suspend fun setThemeWithPreset(id: String, preset: Int) = context.dataStore.edit {
+        it[Keys.theme] = id
+        it[Keys.preset] = preset
+    }
 
     suspend fun setHomePage(page: Int) = context.dataStore.edit { it[Keys.homePage] = page }
 

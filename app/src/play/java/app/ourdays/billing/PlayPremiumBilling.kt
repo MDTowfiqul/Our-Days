@@ -128,11 +128,14 @@ class PlayPremiumBilling(context: Context) : PremiumBilling {
                     ),
                 )
                 .build(),
-        ) { billingResult, detailsList ->
+        ) { billingResult, result ->
             if (cont.isActive) {
                 cont.resume(
                     if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        detailsList.firstOrNull { it.productId == PREMIUM_PRODUCT_ID }
+                        // Billing 8: the callback gives a QueryProductDetailsResult;
+                        // the list lives in productDetailsList (in 7.0.0 the list
+                        // itself was the second parameter).
+                        result.productDetailsList.firstOrNull { it.productId == PREMIUM_PRODUCT_ID }
                     } else {
                         null
                     },

@@ -15,6 +15,9 @@
     <string name="widget_r3_previous_moment">Previous moment</string>
     <string name="widget_r3_next_moment">Next moment</string>
 
+    <!-- Round 4: connection switcher on the widgets (tap cycles relationships). -->
+    <string name="widget_r3_switch">Switch</string>
+
     <string name="widget_r3_special_empty">Pick a special moment</string>
     <string name="widget_r3_special_empty_hint">Tap to choose a day to count down to</string>
 

@@ -15,7 +15,47 @@ data class Person(
     val pronouns: String = "",
     /** Geburtstag, null = keine Angabe */
     val birthday: LocalDate? = null,
-)
+    /** Beziehung zum Nutzer: partner, family, friends, others — leer = keine Angabe */
+    val relation: String = "",
+    /** Anzeigename der Beziehung, z. B. „Wife“ oder „Abbu“ */
+    val relationLabel: String = "",
+    /** female, male oder leer */
+    val gender: String = "",
+    /** Was der Nutzer über diesen Menschen denkt */
+    val description: String = "",
+    /** Pfad zum runden Profilfoto im App-Speicher, null = keins */
+    val profilePhoto: String? = null,
+    /** Pfad zum Titelbild im App-Speicher, null = keins */
+    val coverPhoto: String? = null,
+    /** true = das ist der Nutzer selbst */
+    val isUser: Boolean = false,
+    /** WhatsApp-Nummer (Ziffern), leer = keine */
+    val whatsapp: String = "",
+    /** Messenger-Nutzername, leer = keiner */
+    val messenger: String = "",
+    /** Telegram-Nutzername, leer = keiner */
+    val telegram: String = "",
+) {
+    /** Messaging-Links dieses Menschen, in der Reihenfolge WhatsApp, Messenger, Telegram. */
+    val messagingLinks: List<Pair<String, String>>
+        get() = buildList {
+            if (whatsapp.isNotBlank()) add("whatsapp" to whatsapp.trim())
+            if (messenger.isNotBlank()) add("messenger" to messenger.trim())
+            if (telegram.isNotBlank()) add("telegram" to telegram.trim())
+        }
+}
+
+/** Beziehungskategorien eines Menschen zum Nutzer (für Miss You und Profile). */
+object PersonRelation {
+    const val PARTNER = "partner"
+    const val FAMILY = "family"
+    const val FRIENDS = "friends"
+    const val OTHERS = "others"
+    val ALL = listOf(PARTNER, FAMILY, FRIENDS, OTHERS)
+
+    /** true, wenn [value] eine bekannte Kategorie ist. */
+    fun isKnown(value: String): Boolean = value in ALL
+}
 
 /**
  * Eine Beziehung zwischen zwei oder mehr Menschen mit eigenem Startdatum.
@@ -78,7 +118,17 @@ object PeopleCodec {
                     .put("id", it.id)
                     .put("name", it.name)
                     .put("pronouns", it.pronouns)
-                    .put("birthday", it.birthday?.toEpochDay() ?: JSONObject.NULL),
+                    .put("birthday", it.birthday?.toEpochDay() ?: JSONObject.NULL)
+                    .put("relation", it.relation)
+                    .put("relationLabel", it.relationLabel)
+                    .put("gender", it.gender)
+                    .put("description", it.description)
+                    .put("profilePhoto", it.profilePhoto ?: JSONObject.NULL)
+                    .put("coverPhoto", it.coverPhoto ?: JSONObject.NULL)
+                    .put("isUser", it.isUser)
+                    .put("whatsapp", it.whatsapp)
+                    .put("messenger", it.messenger)
+                    .put("telegram", it.telegram),
             )
         }
     }.toString()
@@ -94,6 +144,17 @@ object PeopleCodec {
                     name = o.getString("name").trim().take(MAX_NAME),
                     pronouns = o.optString("pronouns", "").trim().take(MAX_NAME),
                     birthday = if (o.isNull("birthday")) null else LocalDate.ofEpochDay(o.getLong("birthday")),
+                    // Neue Felder fehlen in alten Dateien — dann jeweils der Standardwert.
+                    relation = o.optString("relation", "").trim().takeIf { PersonRelation.isKnown(it) }.orEmpty(),
+                    relationLabel = o.optString("relationLabel", "").trim().take(MAX_NAME),
+                    gender = o.optString("gender", "").trim().takeIf { it in listOf("female", "male") }.orEmpty(),
+                    description = o.optString("description", "").trim().take(MAX_DESCRIPTION),
+                    profilePhoto = if (o.isNull("profilePhoto")) null else o.optString("profilePhoto").takeIf { it.isNotBlank() },
+                    coverPhoto = if (o.isNull("coverPhoto")) null else o.optString("coverPhoto").takeIf { it.isNotBlank() },
+                    isUser = o.optBoolean("isUser", false),
+                    whatsapp = o.optString("whatsapp", "").trim().take(MAX_NAME),
+                    messenger = o.optString("messenger", "").trim().take(MAX_NAME),
+                    telegram = o.optString("telegram", "").trim().take(MAX_NAME),
                 )
             }.getOrNull()
         }.distinctBy { it.id }
@@ -159,6 +220,9 @@ object PeopleCodec {
     }
 
     const val MAX_NAME = 40
+
+    /** Höchstzahl Zeichen in der Personen-Beschreibung */
+    const val MAX_DESCRIPTION = 200
 
     /** IDs für Daten aus der Zeit vor dem Poly-Modus */
     const val MAIN_ID = "main"

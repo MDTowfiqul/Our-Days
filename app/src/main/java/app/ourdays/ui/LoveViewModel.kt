@@ -96,6 +96,31 @@ class LoveViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNames(names: List<String>) = viewModelScope.launch { repo.setNames(names) }
     fun savePerson(person: app.ourdays.data.Person) = viewModelScope.launch { repo.savePerson(person) }
+
+    /** Mensch speichern, neue Profil-/Titelbilder vorher in den App-Speicher kopieren. */
+    fun savePersonWithPhotos(
+        person: app.ourdays.data.Person,
+        profilePhotoUri: Uri?,
+        coverPhotoUri: Uri?,
+    ) = viewModelScope.launch {
+        val old = repo.current().person(person.id)
+        var saved = person
+        profilePhotoUri?.let { uri ->
+            repo.setPersonPhoto(person.id, "profile", uri)?.let { saved = saved.copy(profilePhoto = it) }
+        } ?: run {
+            if (person.profilePhoto == null && old?.profilePhoto != null) {
+                repo.removePersonPhoto(person.id, "profile")
+            }
+        }
+        coverPhotoUri?.let { uri ->
+            repo.setPersonPhoto(person.id, "cover", uri)?.let { saved = saved.copy(coverPhoto = it) }
+        } ?: run {
+            if (person.coverPhoto == null && old?.coverPhoto != null) {
+                repo.removePersonPhoto(person.id, "cover")
+            }
+        }
+        repo.savePerson(saved)
+    }
     fun deletePerson(id: String) = viewModelScope.launch { repo.deletePerson(id) }
     fun saveRelationship(r: app.ourdays.data.Relationship) = viewModelScope.launch { repo.saveRelationship(r) }
     fun deleteRelationship(id: String) = viewModelScope.launch { repo.deleteRelationship(id) }
@@ -119,6 +144,8 @@ class LoveViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNewestFirst(on: Boolean) = viewModelScope.launch { repo.setNewestFirst(on) }
     fun setPhoto(uri: Uri, relationshipId: String? = null) = viewModelScope.launch { repo.setPhoto(uri, relationshipId) }
+    fun setPersonPhoto(personId: String, kind: String, uri: Uri) = viewModelScope.launch { repo.setPersonPhoto(personId, kind, uri) }
+    fun removePersonPhoto(personId: String, kind: String) = viewModelScope.launch { repo.removePersonPhoto(personId, kind) }
     fun removePhoto(relationshipId: String) = viewModelScope.launch { repo.removePhoto(relationshipId) }
     fun setPreset(index: Int) = viewModelScope.launch { repo.setPreset(index) }
     fun setBackgroundPreset(index: Int) = viewModelScope.launch { repo.setBackgroundPreset(index) }

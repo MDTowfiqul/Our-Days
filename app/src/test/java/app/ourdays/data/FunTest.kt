@@ -125,6 +125,37 @@ class FunTest {
     }
 
     @Test
+    fun planLinkHintsBecomeHintParams() {
+        // Round 4: the partner-chooses box carries up to 3 unlock hints;
+        // blanks are skipped, a 4th hint is dropped, and no date means the
+        // partner picks it on the page.
+        val link = buildPlanLink(
+            kind = "date",
+            names = "Towfiqul & Ainon",
+            date = null,
+            time = null,
+            menu = null,
+            destination = null,
+            message = "A surprise for you!",
+            hints = listOf("It is sweet", "", "Think pink", "Fourth is dropped"),
+        )
+        assertTrue(link.contains("msg=A+surprise+for+you%21"))
+        assertTrue(link.contains("hint1=It+is+sweet"))
+        assertTrue(link.contains("hint2=Think+pink"))
+        assertTrue(link.contains("hint3=Fourth+is+dropped"))
+        assertTrue(!link.contains("hint4="))
+        assertTrue(!link.contains("date="))
+        val capped = buildPlanLink(
+            kind = "trip",
+            names = "Towfiqul & Ainon",
+            date = null, time = null, menu = null, destination = null,
+            hints = listOf("One", "Two", "Three", "Four"),
+        )
+        assertTrue(capped.contains("hint3=Three"))
+        assertTrue(!capped.contains("hint4="))
+    }
+
+    @Test
     fun syncCodecKeepsSurprises() {
         val data = SyncData(
             people = emptyList(),

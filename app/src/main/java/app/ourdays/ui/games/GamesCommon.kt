@@ -283,6 +283,78 @@ fun PickCard(
     }
 }
 
+/**
+ * Send failure (round 4): every game write goes through a putNode whose
+ * Boolean result used to be ignored — a tap that failed left the button
+ * dead with no feedback, which is exactly the "games don't respond" bug.
+ * Callers set their error flag on `false` and show this line; the tap
+ * itself stays enabled, so tapping again retries the send.
+ */
+@Composable
+fun SendErrorLine(lang: GameLangState) {
+    Text(
+        lang.text(
+            "Couldn't send — check your connection, then tap again.",
+            "পাঠানো যায়নি — সংযোগ দেখে আবার চাপো।",
+        ),
+        color = Color(0xFFFF8A8A),
+        fontSize = 15.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+    )
+}
+
+/** Shares an invite so the partner opens the same game on their phone. */
+private fun shareGameInvite(context: android.content.Context, roomCode: String, title: String, lang: GameLangState) {
+    val text = lang.text(
+        "Play $title with me in Our Days! Open the game on your phone — same room ($roomCode).",
+        "আমার সাথে Our Days-এ $title খেলো! তোমার ফোনে গেমটা খোলো — একই রুম ($roomCode)।",
+    )
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    context.startActivity(
+        android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}
+
+/**
+ * Waiting for the partner (round 4): the old screens showed only a bare
+ * spinner here. Now the wait is named, and an Invite button shares the
+ * room so the partner can open the same game on their phone.
+ */
+@Composable
+fun GameWaitingForPartner(roomCode: String, title: String, lang: GameLangState, onBack: () -> Unit) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(color = GamePink)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"),
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 17.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = { shareGameInvite(context, roomCode, title, lang) },
+            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
+        ) {
+            Text(lang.text("Invite partner", "সঙ্গীকে ডাকো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onBack) {
+            Text(stringResource(R.string.back), color = Color.White)
+        }
+    }
+}
+
 /** "You picked — waiting for your partner…" — the ONLY thing shown pre-reveal. */
 @Composable
 fun WaitingLine(text: String) {

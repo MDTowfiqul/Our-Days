@@ -34,21 +34,37 @@ object RedeemClient {
 
     private enum class ClaimResult { OK, CONFLICT, FAILED }
 
-    /** true when the code was valid and one use was claimed. All failures are false. */
-    suspend fun redeem(rawCode: String): Boolean = withContext(Dispatchers.IO) {
+    /** What a redeem attempt ended with — the app shows a different message per case. */
+    sealed interface RedeemResult {
+        /** One use claimed; [code] is the stored node (carries durationDays) */
+        data class Success(val code: RedeemCode) : RedeemResult
+
+        /** The code exists but every use is spent */
+        object AlreadyUsed : RedeemResult
+
+        /** No such code, or expired */
+        object Invalid : RedeemResult
+
+        /** Network / sign-in / claim failure — retryable */
+        object Failed : RedeemResult
+    }
+
+    /** Claims one use of the code. The result tells the UI which message to show. */
+    suspend fun redeem(rawCode: String): RedeemResult = withContext(Dispatchers.IO) {
         val code = RedeemCode.normalize(rawCode)
-        if (code.isEmpty()) return@withContext false
-        val token = signInAnonymously() ?: return@withContext false
+        if (code.isEmpty()) return@withContext RedeemResult.Invalid
+        val token = signInAnonymously() ?: return@withContext RedeemResult.Failed
         repeat(MAX_ATTEMPTS) {
-            val (stored, etag) = fetchCode(code, token) ?: return@withContext false
-            if (!stored.isUsable()) return@withContext false
+            val (stored, etag) = fetchCode(code, token) ?: return@withContext RedeemResult.Invalid
+            if (stored.usedCount >= stored.maxUses) return@withContext RedeemResult.AlreadyUsed
+            if (!stored.isUsable()) return@withContext RedeemResult.Invalid
             when (claim(code, token, etag, stored)) {
-                ClaimResult.OK -> return@withContext true
+                ClaimResult.OK -> return@withContext RedeemResult.Success(stored)
                 ClaimResult.CONFLICT -> Unit // re-read and retry with the fresh count
-                ClaimResult.FAILED -> return@withContext false
+                ClaimResult.FAILED -> return@withContext RedeemResult.Failed
             }
         }
-        false
+        RedeemResult.Failed
     }
 
     /** Anonymous sign-in; needs the Anonymous provider enabled in the Firebase console. */
@@ -90,6 +106,7 @@ object RedeemClient {
             .put("usedCount", stored.usedCount + 1)
         stored.expiresAtMillis?.let { updated.put("expiresAtMillis", it) }
         stored.note?.let { updated.put("note", it) }
+        stored.durationDays?.let { updated.put("durationDays", it) }
         val request = Request.Builder()
             .url("$DATABASE_URL/redeemCodes/$code.json?auth=$token")
             .header("if-match", etag)

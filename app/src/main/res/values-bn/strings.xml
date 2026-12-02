@@ -125,6 +125,9 @@
     <string name="fun_hub_focus_sub">শেয়ার করা স্টাডি রুমে একসাথে মনোযোগ দাও</string>
     <string name="fun_hub_watch">একসাথে দেখা</string>
     <string name="fun_hub_watch_sub">একসাথে সিঙ্ক করে দেখো — Watch2Gether</string>
+    <string name="fun_coming_soon_title">শীঘ্রই আসছে</string>
+    <string name="fun_coming_soon_body">শীঘ্রই আসছে! আমরা %1$s নিয়ে আরও কাজ করব এবং পরে প্রকাশ করব।</string>
+    <string name="fun_coming_soon_ok">ঠিক আছে</string>
     <string name="game_offline_title">ইন্টারনেট সংযোগ নেই</string>
     <string name="game_offline_text">দুই ফোন একসাথে খেলতে ইন্টারনেট লাগবে। সংযোগ দেখে আবার চেষ্টা করো।</string>
     <string name="game_retry">আবার চেষ্টা করো</string>

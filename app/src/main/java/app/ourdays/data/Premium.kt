@@ -3,6 +3,7 @@ package app.ourdays.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -14,6 +15,8 @@ const val PREMIUM_PRODUCT_ID = "premium_lifetime"
 
 private val PREMIUM_REDEEMED = booleanPreferencesKey("premium_redeemed")
 private val PREMIUM_ENTITLEMENT = stringPreferencesKey("premium_entitlement")
+/** Epoch millis when time-limited premium ends; absent = lifetime */
+private val PREMIUM_UNTIL = longPreferencesKey("premium_until_millis")
 
 /** Proof that premium was unlocked. It lives on the device (never in a backup). */
 data class PremiumEntitlement(
@@ -76,13 +79,30 @@ object Premium {
      */
     fun isPremiumAvailable(): Boolean = BuildConfig.HAS_PREMIUM || BuildConfig.DEBUG
 
-    /** Flow of the redeemed flag from the existing `love` DataStore */
-    fun isPremiumFlow(context: Context): Flow<Boolean> =
-        context.dataStore.data.map { it[PREMIUM_REDEEMED] ?: false }
+    /** Pure expiry check: lifetime when until is null, expired once now passes it */
+    fun isPremiumActive(redeemed: Boolean, untilMillis: Long?, nowMillis: Long = System.currentTimeMillis()): Boolean =
+        redeemed && (untilMillis == null || nowMillis < untilMillis)
 
-    /** Set by a successful redeem (and later by a Play purchase) */
-    suspend fun setRedeemed(context: Context, redeemed: Boolean = true) {
-        context.dataStore.edit { it[PREMIUM_REDEEMED] = redeemed }
+    /** Flow of the redeemed flag from the existing `love` DataStore, expiry-aware */
+    fun isPremiumFlow(context: Context): Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            isPremiumActive(prefs[PREMIUM_REDEEMED] ?: false, prefs[PREMIUM_UNTIL])
+        }
+
+    /** When time-limited premium ends, null when lifetime / not premium */
+    fun premiumUntilFlow(context: Context): Flow<Long?> =
+        context.dataStore.data.map { it[PREMIUM_UNTIL] }
+
+    /**
+     * Set by a successful redeem (and later by a Play purchase). [untilMillis]
+     * is the epoch millis when time-limited premium ends; null means lifetime
+     * and clears any previous expiry.
+     */
+    suspend fun setRedeemed(context: Context, untilMillis: Long? = null) {
+        context.dataStore.edit { prefs ->
+            prefs[PREMIUM_REDEEMED] = true
+            if (untilMillis == null) prefs.remove(PREMIUM_UNTIL) else prefs[PREMIUM_UNTIL] = untilMillis
+        }
     }
 
     /** The stored purchase/code proof, if any */
@@ -125,14 +145,16 @@ object Premium {
 
 /**
  * A redeem code as stored in Firebase RTDB under `redeemCodes/{CODE}`:
- * `{maxUses, usedCount, expiresAtMillis?, note?}`. Codes are never baked into
- * the app — they live only in the database.
+ * `{maxUses, usedCount, expiresAtMillis?, note?, durationDays?}`. Codes are
+ * never baked into the app — they live only in the database.
+ * [durationDays]: days of premium the code grants; null = lifetime.
  */
 data class RedeemCode(
     val maxUses: Int,
     val usedCount: Int,
     val expiresAtMillis: Long? = null,
     val note: String? = null,
+    val durationDays: Int? = null,
 ) {
     companion object {
         /** Codes are typed by hand: upper-case ASCII letters and digits, no spaces or dashes */
@@ -155,6 +177,7 @@ data class RedeemCode(
                 usedCount = usedCount,
                 expiresAtMillis = longField(json, "expiresAtMillis"),
                 note = stringField(json, "note")?.takeIf { it.isNotBlank() },
+                durationDays = intField(json, "durationDays")?.takeIf { it > 0 },
             )
         }
 

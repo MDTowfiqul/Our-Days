@@ -26,6 +26,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -43,18 +46,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ourdays.data.FunFeature
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Pairing
 import app.ourdays.data.SurpriseOccasions
-import app.ourdays.ui.games.GamesHubScreen
-import app.ourdays.ui.games.SiteBrowser
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -139,10 +143,10 @@ private fun funTypeForRelationship(settings: LoveSettings, relationshipId: Strin
 /**
  * Spaß-Tab: erst die vier Bereiche, dann der gewählte Bereich.
  *
- * Games, Focus and Watch are THIRD-PARTY SITES now (round 7) — no native
- * games, no native Focus tree, no YouTube player. They open in the
- * shared browser ([SiteBrowser]), and the floating contacts button sits
- * over every one of those screens.
+ * Surprise, Games, Focus and Watch are PARKED for now (round 8) — tapping
+ * one only shows a colourful "coming soon" pop-up, nothing opens behind
+ * it. Only Our Chat (Contacts) stays live. The round-7 site browser and
+ * games hub are still in the codebase, unlinked, for the future rework.
  *
  * HUD + swipe: [onInSectionChange] reports upward whether any Fun section
  * (including a game, the contacts page, or a Surprise step) is open, so HomeScreen
@@ -210,127 +214,18 @@ fun FunTab(
             // (see the FunHub callback above), so section never becomes CONTACTS.
             Unit
         }
-        FunSection.SURPRISE -> {
-            when {
-                missYouOpen -> {
-                    val missPersonId = missYouPersonId
-                    if (missPersonId == null) {
-                        MissYouPeoplePicker(
-                            settings,
-                            onBack = { missYouOpen = false },
-                            onPick = { missYouPersonId = it },
-                        )
-                    } else {
-                        val person = settings.person(missPersonId)
-                        val relId = relationshipForPerson(settings, missPersonId)
-                            ?: settings.relationship.id
-                        FunScreen(
-                            settings,
-                            funActions,
-                            funType = person?.let { funTypeForPerson(it) }
-                                ?: funTypeForRelationship(settings, relId),
-                            relationshipId = relId,
-                            missPersonName = person?.name,
-                            onBack = { missYouPersonId = null },
-                        )
-                    }
-                }
-                // Round 7: Send love works like Miss You — person first,
-                // then the occasion, then the composer (with the
-                // relationship already picked, so it skips its WhoForStep).
-                sendLoveOpen -> {
-                    val lovePersonId = sendLovePersonId
-                    when {
-                        lovePersonId == null -> {
-                            MissYouPeoplePicker(
-                                settings,
-                                titleRes = R.string.fun_send_love_pick_person,
-                                onBack = { sendLoveOpen = false },
-                                onPick = { sendLovePersonId = it },
-                            )
-                        }
-                        surprisePick == null -> {
-                            SendLoveOccasionPicker(
-                                onBack = { sendLovePersonId = null },
-                                onPick = { surprisePick = SurprisePick.Occasion(it) },
-                            )
-                        }
-                        else -> {
-                            when (val pick = surprisePick) {
-                                is SurprisePick.Occasion -> SurpriseComposer(
-                                    settings,
-                                    pairedIds,
-                                    funActions,
-                                    preselectedOccasion = pick.occasion,
-                                    preselectedRelationshipId =
-                                        relationshipForPerson(settings, lovePersonId)
-                                            ?: settings.relationship.id,
-                                ) { surprisePick = null }
-                                null -> Unit
-                            }
-                        }
-                    }
-                }
-                surprisePick == null -> {
-                    SurpriseChoicePicker(
-                        settings,
-                        settings.relationship.id,
-                        onBack = { section = null },
-                        onSendLove = {
-                            funGate.tryOpen(FunFeature.LOVE) {
-                                sendLoveOpen = true; sendLovePersonId = null
-                            }
-                        },
-                        onMissYou = {
-                            funGate.tryOpen(FunFeature.MISS) {
-                                missYouOpen = true; missYouPersonId = null
-                            }
-                        },
-                    )
-                }
-                else -> {
-                    when (val pick = surprisePick) {
-                        is SurprisePick.Occasion -> SurpriseComposer(
-                            settings,
-                            pairedIds,
-                            funActions,
-                            preselectedOccasion = pick.occasion,
-                        ) { surprisePick = null }
-                        null -> Unit
-                    }
-                }
-            }
-        }
-        // Round 7: our games are gone. The hub lists third-party
-        // two-player sites — online or together — and each opens in the
-        // shared browser. No people picker, no pairing: the site
-        // handles the room.
-        FunSection.GAMES -> {
-            GameWithContacts(settings, settings.relationship.id) {
-                GamesHubScreen(onBack = { section = null })
-            }
-        }
-        // Round 7: Focus together is the online study room — a shared
-        // Pomodoro timer in the browser. Create a private room there,
-        // share the link, focus together.
-        FunSection.FOCUS -> {
-            GameWithContacts(settings, settings.relationship.id) {
-                SiteBrowser(
-                    title = stringResource(FunSection.FOCUS.title),
-                    homeUrl = "https://pomodoro-focus-timer.io/online-study-room",
-                    onBack = { section = null },
-                )
-            }
-        }
-        // Round 7: Watch together is Watch2Gether — create a room,
-        // share the link, the video stays in sync on both phones.
-        FunSection.WATCH -> {
-            GameWithContacts(settings, settings.relationship.id) {
-                SiteBrowser(
-                    title = stringResource(FunSection.WATCH.title),
-                    homeUrl = "https://w2g.tv/en/",
-                    onBack = { section = null },
-                )
+        // Coming soon (round 8, Dec 2): only Our Chat (Contacts) stays
+        // live. Surprise, Games, Focus and Watch only show a colourful
+        // pop-up for now — nothing opens behind them. His words: "we will
+        // work more with these features and release them later." The
+        // round-7 site browser and games hub stay in the codebase,
+        // unlinked, for the future rework.
+        FunSection.SURPRISE, FunSection.GAMES, FunSection.FOCUS, FunSection.WATCH -> {
+            // `section` is a delegated property, so it cannot smart-cast:
+            // copy it to a local first.
+            val currentSection = section
+            if (currentSection != null) {
+                ComingSoonDialog(currentSection) { section = null }
             }
         }
     }
@@ -344,34 +239,65 @@ fun FunTab(
 }
 
 /**
- * Floating quick-chat button over a game / Focus / Watch screen (round 5):
- * tapping it pops up the partner's messaging apps — WhatsApp, Messenger,
- * Telegram — instead of opening the full contacts page.
+ * Colourful "coming soon" pop-up for the four parked sections (Surprise,
+ * Games, Focus, Watch): a gradient card in the section's own accent colour,
+ * a clock icon, the section name in the body, and one dismiss button.
  */
 @Composable
-private fun GameWithContacts(
-    settings: LoveSettings,
-    relationshipId: String,
-    content: @Composable () -> Unit,
-) {
-    var showQuickChat by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        content()
-        Box(
+private fun ComingSoonDialog(section: FunSection, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
             Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            contentAlignment = Alignment.BottomEnd,
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(section.accent, Color(0xFFFF4D8D), Color(0xFFFFB703)),
+                    ),
+                )
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ContactsFab(onClick = { showQuickChat = true })
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+            Text(
+                stringResource(R.string.fun_coming_soon_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color.White,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                stringResource(R.string.fun_coming_soon_body, stringResource(section.title)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFFFF4D8D),
+                ),
+                modifier = Modifier
+                    .padding(top = 20.dp)
+                    .fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.fun_coming_soon_ok))
+            }
         }
-    }
-    if (showQuickChat) {
-        QuickChatDialog(
-            settings = settings,
-            relationshipId = relationshipId,
-            onDismiss = { showQuickChat = false },
-        )
     }
 }
 

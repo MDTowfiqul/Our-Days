@@ -90,6 +90,32 @@ class PremiumTest {
     }
 
     @Test
+    fun parseCodeWithDurationDays() {
+        val timed = RedeemCode.parse("""{"maxUses":1,"usedCount":0,"durationDays":30,"note":"Batch 2"}""")
+        assertEquals(30, timed?.durationDays)
+        val lifetime = RedeemCode.parse("""{"maxUses":1,"usedCount":0}""")
+        assertNull(lifetime?.durationDays)
+        // Zero or negative durations are not durations at all
+        assertNull(RedeemCode.parse("""{"maxUses":1,"usedCount":0,"durationDays":0}""")?.durationDays)
+        assertNull(RedeemCode.parse("""{"maxUses":1,"usedCount":0,"durationDays":-5}""")?.durationDays)
+    }
+
+    @Test
+    fun isPremiumActive() {
+        val now = 1_700_000_000_000L
+        // Not redeemed at all
+        assertFalse(Premium.isPremiumActive(false, null, now))
+        assertFalse(Premium.isPremiumActive(false, now + 1_000, now))
+        // Lifetime premium (no expiry)
+        assertTrue(Premium.isPremiumActive(true, null, now))
+        // 30-day code: active before the end, gone once it passes
+        assertTrue(Premium.isPremiumActive(true, now + 30L * 24 * 60 * 60 * 1000, now))
+        assertTrue(Premium.isPremiumActive(true, now + 1, now))
+        assertFalse(Premium.isPremiumActive(true, now, now))
+        assertFalse(Premium.isPremiumActive(true, now - 1_000, now))
+    }
+
+    @Test
     fun isUsable() {
         val now = 1_700_000_000_000L
         assertTrue(RedeemCode(5, 0).isUsable(now))

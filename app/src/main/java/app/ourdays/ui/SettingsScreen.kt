@@ -3,6 +3,11 @@ package app.ourdays.ui
 import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -28,6 +34,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -71,7 +78,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -81,6 +91,7 @@ import app.ourdays.data.LoveSettings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import ourdays.app.BuildConfig
 import ourdays.app.R
@@ -102,12 +113,14 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Backup
@@ -269,7 +282,10 @@ fun SettingsScreen(
     val isPremium by premiumFlow.collectAsState(initial = false)
     BackHandler(enabled = page != null) { page = null }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // Round 8: the bar stays pinned. exitUntilCollapsed made the Scaffold
+    // content padding animate while scrolling, so the list jumped and rows
+    // clipped at the bottom edge before the list reached its end.
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -292,7 +308,7 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when (page) {
@@ -1193,7 +1209,12 @@ private fun RedeemPage(isPremium: Boolean) {
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var used by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
+    /** Which feature preview is open, null = none */
+    var preview by remember { mutableStateOf<PremiumPreviewKind?>(null) }
+    /** When time-limited premium ends, null = lifetime / not premium */
+    val premiumUntil by remember(context) { Premium.premiumUntilFlow(context) }.collectAsState(initial = null)
     var buyBusy by remember { mutableStateOf(false) }
     var buyFailed by remember { mutableStateOf(false) }
     val unlocked = isPremium || done
@@ -1245,26 +1266,42 @@ private fun RedeemPage(isPremium: Boolean) {
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 12.dp),
                     )
+                    premiumUntil?.let { until ->
+                        Text(
+                            stringResource(
+                                R.string.premium_until,
+                                Texts.mediumDate(
+                                    Instant.ofEpochMilli(until).atZone(ZoneId.systemDefault()).toLocalDate(),
+                                ),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }
-        // Alle Vorteile
+        // Alle Vorteile — tippen zeigt eine kleine Vorschau-Animation
         Section(stringResource(R.string.premium_features_title)) {
-            PremiumFeature(Icons.Rounded.Palette, R.string.premium_feature_themes, R.string.premium_feature_themes_sub)
+            PremiumFeature(Icons.Rounded.Palette, PremiumPreviewKind.THEMES) { preview = PremiumPreviewKind.THEMES }
             Divider()
-            PremiumFeature(Icons.Rounded.TextFields, R.string.premium_feature_fonts, R.string.premium_feature_fonts_sub)
+            PremiumFeature(Icons.Rounded.TextFields, PremiumPreviewKind.FONTS) { preview = PremiumPreviewKind.FONTS }
             Divider()
-            PremiumFeature(Icons.Rounded.Widgets, R.string.premium_feature_widgets, R.string.premium_feature_widgets_sub)
+            PremiumFeature(Icons.Rounded.Widgets, PremiumPreviewKind.WIDGETS) { preview = PremiumPreviewKind.WIDGETS }
             Divider()
-            PremiumFeature(Icons.Rounded.CloudUpload, R.string.premium_feature_cloud, R.string.premium_feature_cloud_sub)
+            PremiumFeature(Icons.Rounded.CloudUpload, PremiumPreviewKind.CLOUD) { preview = PremiumPreviewKind.CLOUD }
             Divider()
-            PremiumFeature(Icons.Rounded.People, R.string.premium_feature_people, R.string.premium_feature_people_sub)
+            PremiumFeature(Icons.Rounded.People, PremiumPreviewKind.PEOPLE) { preview = PremiumPreviewKind.PEOPLE }
             Divider()
             // Spaß ohne Tagesgrenze und Anrufe sind beschlossen, aber noch nicht
             // gebaut — ehrlich als „bald“ markiert statt als enthalten verkauft.
-            PremiumFeature(Icons.Rounded.Celebration, R.string.premium_feature_fun, R.string.premium_feature_fun_sub, comingSoon = true)
+            PremiumFeature(Icons.Rounded.Celebration, PremiumPreviewKind.FUN) { preview = PremiumPreviewKind.FUN }
             Divider()
-            PremiumFeature(Icons.Rounded.Call, R.string.premium_feature_calls, R.string.premium_feature_calls_sub, comingSoon = true)
+            PremiumFeature(Icons.Rounded.Call, PremiumPreviewKind.CALLS) { preview = PremiumPreviewKind.CALLS }
+        }
+        preview?.let { kind ->
+            PremiumPreviewDialog(kind) { preview = null }
         }
         // Kaufen — nur in der Play-Variante (HAS_PREMIUM), nicht in
         // GitHub-/F-Droid-Builds und nicht in Debug-Builds anderer Varianten.
@@ -1339,6 +1376,7 @@ private fun RedeemPage(isPremium: Boolean) {
                         onValueChange = {
                             code = it
                             failed = false
+                            used = false
                         },
                         label = { Text(stringResource(R.string.premium_redeem_code)) },
                         singleLine = true,
@@ -1353,20 +1391,35 @@ private fun RedeemPage(isPremium: Boolean) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    if (used) {
+                        Text(
+                            stringResource(R.string.premium_redeem_used),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     Button(
                         onClick = {
                             val entered = code
                             busy = true
                             failed = false
+                            used = false
                             scope.launch {
-                                val ok = RedeemClient.redeem(entered)
-                                busy = false
-                                if (ok) {
-                                    Premium.setRedeemed(context)
-                                    done = true
-                                } else {
-                                    failed = true
+                                when (val result = RedeemClient.redeem(entered)) {
+                                    is RedeemClient.RedeemResult.Success -> {
+                                        // 30-day codes: premium ends 30 days
+                                        // from today; lifetime codes have no
+                                        // duration and stay forever.
+                                        val until = result.code.durationDays?.let { days ->
+                                            System.currentTimeMillis() + days * 24L * 60 * 60 * 1000
+                                        }
+                                        Premium.setRedeemed(context, untilMillis = until)
+                                        done = true
+                                    }
+                                    RedeemClient.RedeemResult.AlreadyUsed -> used = true
+                                    else -> failed = true
                                 }
+                                busy = false
                             }
                         },
                         enabled = code.isNotBlank() && !busy,
@@ -1391,29 +1444,269 @@ private fun RedeemPage(isPremium: Boolean) {
     }
 }
 
+/** Every premium feature, with the little animated preview it shows on tap */
+private enum class PremiumPreviewKind(
+    @androidx.annotation.StringRes val title: Int,
+    @androidx.annotation.StringRes val subtitle: Int,
+    val comingSoon: Boolean = false,
+) {
+    THEMES(R.string.premium_feature_themes, R.string.premium_feature_themes_sub),
+    FONTS(R.string.premium_feature_fonts, R.string.premium_feature_fonts_sub),
+    WIDGETS(R.string.premium_feature_widgets, R.string.premium_feature_widgets_sub),
+    CLOUD(R.string.premium_feature_cloud, R.string.premium_feature_cloud_sub),
+    PEOPLE(R.string.premium_feature_people, R.string.premium_feature_people_sub),
+    FUN(R.string.premium_feature_fun, R.string.premium_feature_fun_sub, comingSoon = true),
+    CALLS(R.string.premium_feature_calls, R.string.premium_feature_calls_sub, comingSoon = true),
+}
+
 /** Eine Zeile in der Premium-Vorteilsliste, optional als „bald“ markiert */
 @Composable
 private fun PremiumFeature(
     icon: ImageVector,
-    @androidx.annotation.StringRes title: Int,
-    @androidx.annotation.StringRes subtitle: Int,
-    comingSoon: Boolean = false,
+    kind: PremiumPreviewKind,
+    onClick: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(stringResource(title)) },
+        headlineContent = { Text(stringResource(kind.title)) },
         supportingContent = {
             Text(
-                if (comingSoon) {
-                    stringResource(subtitle) + " " + stringResource(R.string.premium_coming_soon) + "."
+                if (kind.comingSoon) {
+                    stringResource(kind.subtitle) + " " + stringResource(R.string.premium_coming_soon) + "."
                 } else {
-                    stringResource(subtitle)
+                    stringResource(kind.subtitle)
                 },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick),
     )
+}
+
+/** Small preview dialog: title, a little animation showing how the feature looks, subtitle */
+@Composable
+private fun PremiumPreviewDialog(kind: PremiumPreviewKind, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    stringResource(kind.title),
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                )
+                PremiumPreviewStage(
+                    kind,
+                    Modifier
+                        .padding(top = 16.dp)
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                )
+                Text(
+                    if (kind.comingSoon) {
+                        stringResource(kind.subtitle) + " " + stringResource(R.string.premium_coming_soon) + "."
+                    } else {
+                        stringResource(kind.subtitle)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .padding(top = 20.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.premium_preview_ok))
+                }
+            }
+        }
+    }
+}
+
+/** The animated stage inside the preview dialog — one little scene per feature */
+@Composable
+private fun PremiumPreviewStage(kind: PremiumPreviewKind, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "premium-preview")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        when (kind) {
+            PremiumPreviewKind.THEMES -> {
+                // Theme colour circles sliding across
+                val slide by transition.animateFloat(
+                    initialValue = -28f,
+                    targetValue = 28f,
+                    animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+                    label = "slide",
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.offset(x = slide.dp),
+                ) {
+                    listOf(0xFFC2185B, 0xFF1565C0, 0xFF2E7D32, 0xFF6D4C41, 0xFFFF8F00).forEach { color ->
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(color)),
+                        )
+                    }
+                }
+            }
+            PremiumPreviewKind.FONTS -> {
+                // A sample "Aa" gently growing and shrinking
+                val scale by transition.animateFloat(
+                    initialValue = 0.85f,
+                    targetValue = 1.15f,
+                    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                    label = "pulse",
+                )
+                Text(
+                    "Aa",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.scale(scale),
+                )
+            }
+            PremiumPreviewKind.WIDGETS -> {
+                // A mini widget card floating up
+                val rise by transition.animateFloat(
+                    initialValue = 24f,
+                    targetValue = 0f,
+                    animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+                    label = "rise",
+                )
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier
+                        .offset(y = rise.dp)
+                        .width(180.dp),
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Favorite,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "1,234 days",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text(
+                            "Together",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            PremiumPreviewKind.CLOUD -> {
+                // A cloud with a checkmark rising into it
+                val up by transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+                    label = "up",
+                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.CloudUpload,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(72.dp),
+                    )
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .offset(y = (10 - up * 22).dp)
+                            .alpha(up),
+                    )
+                }
+            }
+            PremiumPreviewKind.PEOPLE -> {
+                // People chips popping in one by one
+                val phase by transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Restart),
+                    label = "chips",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("You", "Partner", "Family").forEachIndexed { i, name ->
+                        val t = ((phase * 3f) - i).coerceIn(0f, 1f)
+                        Box(
+                            Modifier
+                                .scale(0.5f + 0.5f * t)
+                                .alpha(t)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(name, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            PremiumPreviewKind.FUN -> {
+                // Hearts rising
+                val rise by transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Restart),
+                    label = "hearts",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    listOf(0, 1, 2).forEach { i ->
+                        val t = (rise + i * 0.33f) % 1f
+                        Icon(
+                            Icons.Rounded.Favorite,
+                            contentDescription = null,
+                            tint = Color(0xFFFF4D8D),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .offset(y = ((1f - t) * 40).dp)
+                                .alpha(t),
+                        )
+                    }
+                }
+            }
+            PremiumPreviewKind.CALLS -> {
+                // A ringing phone, gently rocking
+                val tilt by transition.animateFloat(
+                    initialValue = -18f,
+                    targetValue = 18f,
+                    animationSpec = infiniteRepeatable(tween(300), RepeatMode.Reverse),
+                    label = "ring",
+                )
+                Icon(
+                    Icons.Rounded.Call,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .rotate(tilt),
+                )
+            }
+        }
+    }
 }
 
 /** Runder Anfangsbuchstabe als Bild für einen Menschen */

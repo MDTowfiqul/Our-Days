@@ -198,35 +198,30 @@ class FunTest {
     }
 
     @Test
-    fun roomCodeIsStable() {
-        // Derselbe Schlüssel gibt immer denselben 6-stelligen Code (beide Handys)
-        assertEquals(roomCodeFor("test-key-123"), roomCodeFor("test-key-123"))
-        assertEquals(6, roomCodeFor("test-key-123").length)
-        assertTrue(roomCodeFor("test-key-123").all { it in '0'..'9' || it in 'a'..'f' })
+    fun surpriseLinkCarriesOccasionMessageHintsAndFrom() {
+        // Round 5: the partner opens this link, plays the fun tricks, and
+        // sets a date or plans a trip there.
+        val link = buildSurpriseLink(
+            occasion = SurpriseOccasions.BIRTHDAY,
+            message = "Happy birthday, my love!",
+            hints = listOf("It is sweet", "", "Think pink", "Fourth is dropped"),
+            fromName = "Towfiqul",
+        )
+        assertTrue(link.startsWith("https://mdtowfiqul.github.io/Our-Days/surprise/?"))
+        assertTrue(link.contains("occasion=birthday"))
+        assertTrue(link.contains("msg=Happy+birthday%2C+my+love%21"))
+        assertTrue(link.contains("from=Towfiqul"))
+        assertTrue(link.contains("hint1=It+is+sweet"))
+        assertTrue(link.contains("hint2=Think+pink"))
+        assertTrue(link.contains("hint3=Fourth+is+dropped"))
+        assertTrue(!link.contains("hint4="))
     }
 
     @Test
-    fun roomCodeDiffersPerKey() {
-        assertTrue(roomCodeFor("key-one") != roomCodeFor("key-two"))
-    }
-
-    @Test
-    fun gameUrlHasRoomAndVersion() {
-        assertEquals(
-            "https://mdtowfiqul.github.io/Our-Days/games/would-you-rather/?room=abc123&v=1",
-            gameUrl("would-you-rather", "abc123"),
-        )
-    }
-
-    @Test
-    fun focusAndWatchUrlsHaveRoomAndVersion() {
-        assertEquals(
-            "https://mdtowfiqul.github.io/Our-Days/games/focus/?room=abc123&v=1",
-            focusUrl("abc123"),
-        )
-        assertEquals(
-            "https://mdtowfiqul.github.io/Our-Days/games/watch/?room=abc123&v=1",
-            watchUrl("abc123"),
-        )
+    fun surpriseLinkOmitsBlankMessageAndFrom() {
+        val link = buildSurpriseLink("missyou", "   ", emptyList(), null)
+        assertTrue(link.contains("occasion=missyou"))
+        assertTrue(!link.contains("msg="))
+        assertTrue(!link.contains("from="))
     }
 }

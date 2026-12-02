@@ -1,24 +1,16 @@
 package app.ourdays.ui.games
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,34 +24,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.ourdays.data.GameSync
 import ourdays.app.R
+
+/**
+ * Shared shell for the Fun web screens (round 7). The native games are
+ * gone — Would You Rather, Quiz, Two Truths, Never Have I Ever, This or
+ * That, the native Focus tree and the native Watch player all lived and
+ * died here — so what is left is only what the shared browser
+ * ([SiteBrowser]) and the games hub still need: the dark background, the
+ * pink accent, the en/bn toggle and the top bar + scaffold.
+ */
 
 /** Dark game background, same as the web games (#0F0C20). */
 val GameBg = Color(0xFF0F0C20)
-val GameSurface = Color(0xFF17142B)
-val GameSurface2 = Color(0xFF1E1938)
 val GamePink = Color(0xFFFF4D8D)
 val GameGold = Color(0xFFFFB703)
-
-/** Top option card (wouldyourather.app red/pink) and bottom card (blue). */
-val OptionGradientA = Brush.verticalGradient(listOf(Color(0xFFFF2E63), Color(0xFFFF6B35)))
-val OptionGradientB = Brush.verticalGradient(listOf(Color(0xFF00B4DB), Color(0xFF2196F3)))
-
-@Composable
-fun rememberGameSync(): GameSync {
-    val context = LocalContext.current
-    return remember(context) { GameSync(context.applicationContext) }
-}
 
 /** "en" / "bn" toggle, like the web pages' language button (local only). */
 class GameLangState {
@@ -153,308 +136,9 @@ fun GameScaffold(
             )
         }
         // The content gets the remaining height (weight), so a fillMaxSize
-        // content column measures against the space below the top bar —
-        // without this the reveal block / Next button would be pushed
-        // off the bottom of the screen.
+        // content column measures against the space below the top bar.
         Box(Modifier.weight(1f).fillMaxWidth()) {
             content()
-        }
-    }
-}
-
-@Composable
-fun GameLoading(text: String) {
-    Column(
-        Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator(color = GamePink)
-        Spacer(Modifier.height(16.dp))
-        Text(text, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-fun GameMessage(text: String, onBack: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onBack,
-            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
-        ) { Text(stringResource(R.string.back)) }
-    }
-}
-
-/**
- * One big pick card.
- *
- * SECRET-REVEAL RULE (enforced here, in one place): when [revealed] is
- * false the card shows ONLY the option text — no fill, no %, no highlight,
- * and both cards look identical. [isMyPick] only adds a neutral "picked"
- * outline plus the waiting line below; it never shows the partner's pick.
- * Percentages, fills and mine/theirs colours are rendered ONLY when
- * [revealed] is true, i.e. both picks exist in RTDB.
- */
-@Composable
-fun PickCard(
-    text: String,
-    gradient: Brush,
-    letter: String,
-    enabled: Boolean,
-    revealed: Boolean,
-    isMyPick: Boolean,
-    pickPercent: Int?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(168.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(gradient)
-            .background(
-                if (!revealed && isMyPick) Color.White.copy(alpha = 0.18f) else Color.Transparent,
-            ),
-    ) {
-        // Fill bar + % exist ONLY after the reveal.
-        if (revealed && pickPercent != null) {
-            Box(
-                Modifier
-                    .fillMaxWidth(pickPercent / 100f)
-                    .height(168.dp)
-                    .background(Color.White.copy(alpha = 0.22f)),
-            )
-        }
-        androidx.compose.material3.TextButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Column(
-                Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
-                            .background(Color.White.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(letter, color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text,
-                        color = Color.White,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 27.sp,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                if (revealed && pickPercent != null) {
-                    Text(
-                        "$pickPercent%",
-                        color = Color.White,
-                        fontSize = 48.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Send failure (round 4): every game write goes through a putNode whose
- * Boolean result used to be ignored — a tap that failed left the button
- * dead with no feedback, which is exactly the "games don't respond" bug.
- * Callers set their error flag on `false` and show this line; the tap
- * itself stays enabled, so tapping again retries the send.
- */
-@Composable
-fun SendErrorLine(lang: GameLangState) {
-    Text(
-        lang.text(
-            "Couldn't send — check your connection, then tap again.",
-            "পাঠানো যায়নি — সংযোগ দেখে আবার চাপো।",
-        ),
-        color = Color(0xFFFF8A8A),
-        fontSize = 15.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp),
-    )
-}
-
-/** Shares an invite so the partner opens the same game on their phone. */
-private fun shareGameInvite(context: android.content.Context, roomCode: String, title: String, lang: GameLangState) {
-    val text = lang.text(
-        "Play $title with me in Our Days! Open the game on your phone — same room ($roomCode).",
-        "আমার সাথে Our Days-এ $title খেলো! তোমার ফোনে গেমটা খোলো — একই রুম ($roomCode)।",
-    )
-    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
-        .setType("text/plain")
-        .putExtra(android.content.Intent.EXTRA_TEXT, text)
-    context.startActivity(
-        android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-}
-
-/**
- * Waiting for the partner (round 4): the old screens showed only a bare
- * spinner here. Now the wait is named, and an Invite button shares the
- * room so the partner can open the same game on their phone.
- */
-@Composable
-fun GameWaitingForPartner(roomCode: String, title: String, lang: GameLangState, onBack: () -> Unit) {
-    val context = LocalContext.current
-    Column(
-        Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator(color = GamePink)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            lang.text("Waiting for your partner to join…", "সঙ্গীর যোগ দেওয়ার অপেক্ষায়…"),
-            color = Color.White.copy(alpha = 0.8f),
-            fontSize = 17.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = { shareGameInvite(context, roomCode, title, lang) },
-            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
-        ) {
-            Text(lang.text("Invite partner", "সঙ্গীকে ডাকো"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onBack) {
-            Text(stringResource(R.string.back), color = Color.White)
-        }
-    }
-}
-
-/** "You picked — waiting for your partner…" — the ONLY thing shown pre-reveal. */
-@Composable
-fun WaitingLine(text: String) {
-    Text(
-        text,
-        color = Color(0xFFFFB2B9),
-        fontSize = 16.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 20.dp),
-    )
-}
-
-/**
- * The reveal block — rendered ONLY when both picks exist (the caller gates
- * it on `revealed`). Shows match text, both picks by name, vote count and
- * the Next button. Nothing in here is reachable before the reveal.
- */
-@Composable
-fun RevealBlock(
-    match: Boolean,
-    lang: GameLangState,
-    youLabel: String,
-    youPick: String,
-    partnerLabel: String,
-    partnerPick: String,
-    votesText: String,
-    onNext: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            if (match) lang.text("💖 You match!", "💖 তোমরা মিলে গেলে!") else lang.text("Different picks — fun!", "আলাদা পছন্দ — মজা!"),
-            color = Color.White,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 20.dp),
-        )
-        Text(
-            "$youLabel $youPick",
-            color = Color.White.copy(alpha = 0.8f),
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            "$partnerLabel $partnerPick",
-            color = Color.White.copy(alpha = 0.8f),
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            votesText,
-            color = Color.White.copy(alpha = 0.55f),
-            fontSize = 14.sp,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        Button(
-            onClick = onNext,
-            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
-            modifier = Modifier.padding(top = 20.dp),
-        ) {
-            Text(lang.text("Next →", "পরেরটি →"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-/** End-of-game score screen (matches / points), with Play again. */
-@Composable
-fun GameDoneScreen(
-    scoreText: String,
-    onPlayAgain: () -> Unit,
-    onBack: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text("🎉", fontSize = 44.sp)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            scoreText,
-            color = GameGold,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onPlayAgain,
-            colors = ButtonDefaults.buttonColors(containerColor = GamePink),
-        ) { Text(stringResource(R.string.game_play_again), fontSize = 18.sp) }
-        Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onBack) {
-            Text(stringResource(R.string.game_back_to_games), color = Color.White)
         }
     }
 }

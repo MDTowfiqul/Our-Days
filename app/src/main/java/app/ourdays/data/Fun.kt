@@ -12,6 +12,37 @@ import java.util.UUID
 /** Hosted plan page (GitHub Pages, Our-Days repo docs/plan/): the app shares a link there */
 const val PLAN_PAGE_BASE_URL = "https://mdtowfiqul.github.io/Our-Days/plan/"
 
+/** Hosted surprise page (GitHub Pages, docs/surprise/): the partner opens the link, plays the fun tricks, then sets a date or plans a trip. */
+const val SURPRISE_PAGE_BASE_URL = "https://mdtowfiqul.github.io/Our-Days/surprise/"
+
+/**
+ * Link to the hosted surprise page. Params: occasion (one of
+ * [SurpriseOccasions] or "missyou"), msg, from (sender name), hint1..hint3.
+ */
+fun buildSurpriseLink(
+    occasion: String,
+    message: String,
+    hints: List<String> = emptyList(),
+    fromName: String? = null,
+): String {
+    val hintParams = hints.filter { it.isNotBlank() }.take(3)
+        .mapIndexed { i, hint -> "hint${i + 1}" to hint }
+    val params = (listOfNotNull(
+        "occasion" to occasion,
+        "msg" to message,
+        "from" to fromName,
+    ) + hintParams).filter { it.second?.isNotBlank() == true }
+    return buildString {
+        append(SURPRISE_PAGE_BASE_URL)
+        append("?")
+        append(
+            params.joinToString("&") { (k, v) ->
+                "$k=${URLEncoder.encode(v, "UTF-8")}"
+            },
+        )
+    }
+}
+
 /**
  * Link to the hosted plan page. Params: kind=date|trip, names, date (ISO),
  * time (HH:mm), menu (date) or dest (trip), msg optional. Blank values are

@@ -76,10 +76,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import app.ourdays.data.FunFeature
 import app.ourdays.data.LoveSettings
 import app.ourdays.data.Surprise
 import app.ourdays.data.SurpriseOccasions
 import app.ourdays.data.buildPlanLink
+import app.ourdays.data.buildSurpriseLink
 import app.ourdays.data.missSpan
 import kotlinx.coroutines.delay
 import ourdays.app.R
@@ -110,35 +112,6 @@ private fun shareText(context: Context, text: String) {
     context.startActivity(
         Intent.createChooser(send, context.getString(R.string.share)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
-}
-
-/** Einen Messaging-Link (WhatsApp / Messenger / Telegram) mit Text öffnen. */
-private fun messagingUrl(label: String, value: String, text: String): String? = when (label) {
-    "whatsapp" -> {
-        val digits = value.filter { it.isDigit() }
-        if (digits.isBlank()) null
-        else "https://wa.me/$digits?text=${java.net.URLEncoder.encode(text, "UTF-8")}"
-    }
-    "messenger" -> "https://m.me/${value.trim().trimStart('@')}".takeIf { value.isNotBlank() }
-    "telegram" -> if (value.isBlank()) null
-        else "https://t.me/${value.trim().trimStart('@')}?text=${java.net.URLEncoder.encode(text, "UTF-8")}"
-    else -> null
-}
-
-private fun openMessagingLink(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-    } catch (_: Exception) {
-        // Keine App für den Link — der Nutzer wählt dann das Teilen-Menü.
-    }
-}
-
-@StringRes
-private fun messagingLabelRes(label: String): Int = when (label) {
-    "whatsapp" -> R.string.fun_send_whatsapp
-    "messenger" -> R.string.fun_send_messenger
-    "telegram" -> R.string.fun_send_telegram
-    else -> R.string.fun_send_share
 }
 
 /**
@@ -218,6 +191,11 @@ fun FunScreen(
     var showDateWizard by remember { mutableStateOf(false) }
     var showTripWizard by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf<Surprise?>(null) }
+    // Once-a-day free gate for plan-a-date / plan-a-trip (premium work, Dec 1).
+    val funGate = rememberFunGate()
+    // Round 5: send the miss-you as a link the partner opens.
+    var showMissYouLink by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val surprises = settings.surprisesFor(relId)
     val unrevealed = surprises.filter { !it.revealed }
     val revealed = surprises.filter { it.revealed }
@@ -247,13 +225,47 @@ fun FunScreen(
             }
         }
         MissYouCard(settings, relId, actions, now, funType)
+        OutlinedButton(
+            onClick = { showMissYouLink = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        ) {
+            Text(stringResource(R.string.fun_miss_you_send_link))
+        }
+        if (showMissYouLink) {
+            val level = settings.missLevelFor(relId) ?: 3
+            val missTexts = listOf(
+                R.string.fun_miss_1, R.string.fun_miss_2, R.string.fun_miss_3,
+                R.string.fun_miss_4, R.string.fun_miss_5,
+            )
+            val linkMsg = "${stringResource(missTexts[(level - 1).coerceIn(0, 4)])} — " +
+                stringResource(funType.notes.first())
+            val fromName = settings.people.firstOrNull { it.isUser }?.name
+            val missYouLink = buildSurpriseLink("missyou", linkMsg, emptyList(), fromName)
+            Text(
+                missYouLink,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Text(
+                stringResource(R.string.fun_surprise_link_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            SendViaLinks(
+                settings,
+                relId,
+                context.getString(R.string.fun_surprise_share_link, missYouLink),
+            )
+        }
         Text(
             stringResource(R.string.fun_plan_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
         )
-        FunActionCard(Icons.Rounded.CalendarMonth, stringResource(funType.planDate), stringResource(R.string.fun_r3_plan_date_sub)) { showDateWizard = true }
-        FunActionCard(Icons.Rounded.FlightTakeoff, stringResource(R.string.fun_plan_trip), stringResource(R.string.fun_r3_plan_trip_sub)) { showTripWizard = true }
+        FunActionCard(Icons.Rounded.CalendarMonth, stringResource(funType.planDate), stringResource(R.string.fun_r3_plan_date_sub)) { funGate.tryOpen(FunFeature.DATE) { showDateWizard = true } }
+        FunActionCard(Icons.Rounded.FlightTakeoff, stringResource(R.string.fun_plan_trip), stringResource(R.string.fun_r3_plan_trip_sub)) { funGate.tryOpen(FunFeature.TRIP) { showTripWizard = true } }
         if (unrevealed.isNotEmpty()) {
             Text(
                 stringResource(R.string.fun_surprise_for_you),
@@ -301,6 +313,9 @@ fun FunScreen(
     }
     if (showDateWizard) DateWizard(settings, preselectedRelationshipId = relId) { showDateWizard = false }
     if (showTripWizard) TripWizard(settings, preselectedRelationshipId = relId) { showTripWizard = false }
+    FunUpsellDialog(funGate) { feature ->
+        if (feature == FunFeature.DATE) showDateWizard = true else showTripWizard = true
+    }
     reveal?.let { s ->
         SurpriseReveal(
             surprise = s,
@@ -961,6 +976,8 @@ internal fun SurpriseComposer(
     var occasion by remember { mutableStateOf(preselectedOccasion ?: SurpriseOccasions.JUST_BECAUSE) }
     var customOccasion by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    // Round 5: unlock hints for the surprise page, like the plan wizards.
+    var hints by remember { mutableStateOf(listOf("", "", "")) }
     var sent by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val isPaired = pairedIds.contains(forRelId)
@@ -971,19 +988,34 @@ internal fun SurpriseComposer(
                 WizardNav(canNext = category != null, onBack = onDismiss, onNext = { stage = 0 })
             }
             else -> if (sent) {
-                // Rund 4: nach dem Senden die Messaging-Links der Person
-                // anbieten, damit die Überraschung direkt bei ihr ankommt.
+                // Round 5: the partner opens a LINK, plays the fun tricks
+                // there, and sets a date or plans a trip — so the sent text
+                // is the surprise link, not the plain message.
                 val finalOccasion = if (occasion == SurpriseOccasions.CUSTOM) {
                     customOccasion.trim().take(40).ifBlank { SurpriseOccasions.JUST_BECAUSE }
                 } else {
                     occasion
                 }
+                val fromName = settings.people.firstOrNull { it.isUser }?.name
+                val link = buildSurpriseLink(finalOccasion, message.trim(), hints, fromName)
                 Text(
                     stringResource(R.string.fun_surprise_sent),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                val shareMessage = "${occasionTitle(finalOccasion)}: ${message.trim()}"
+                Text(
+                    link,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    stringResource(R.string.fun_surprise_link_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                val shareMessage = context.getString(R.string.fun_surprise_share_link, link)
                 SendViaLinks(settings, forRelId, shareMessage)
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
@@ -1022,6 +1054,22 @@ internal fun SurpriseComposer(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     minLines = 3,
                 )
+                Text(
+                    stringResource(R.string.fun_box_hints),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                hints.forEachIndexed { i, hint ->
+                    OutlinedTextField(
+                        value = hint,
+                        onValueChange = { value ->
+                            hints = hints.toMutableList().also { list -> list[i] = value }
+                        },
+                        label = { Text(context.getString(R.string.fun_box_hint, i + 1)) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        singleLine = true,
+                    )
+                }
                 if (!isPaired) {
                     Text(
                         stringResource(R.string.fun_surprise_not_paired),

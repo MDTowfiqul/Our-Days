@@ -444,7 +444,7 @@ class MainActivity : ComponentActivity() {
                                             onNotifyTime = vm::setNotifyTime,
                                             onRemindBefore = vm::setRemindBefore,
                                             onFont = vm::setFont,
-                                            onTheme = vm::setTheme,
+                                            onThemeWithPreset = vm::setThemeWithPreset,
                                             onTestNotification = {
                                                 if (allowed) vm.sendTestNotification() else askPermission()
                                             },

@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
@@ -191,6 +190,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 
@@ -481,7 +481,7 @@ fun SettingsScreen(
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.fun_show)) },
                             supportingContent = { Text(stringResource(R.string.fun_show_summary)) },
-                            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+                            leadingContent = { Icon(Icons.Rounded.CardGiftcard, null) },
                             trailingContent = { Switch(checked = settings.showFun, onCheckedChange = onShowFun) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable { onShowFun(!settings.showFun) },
@@ -671,7 +671,7 @@ fun SettingsScreen(
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.restart_setup)) },
                                 supportingContent = { Text(stringResource(R.string.restart_setup_summary)) },
-                                leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+                                leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                 modifier = Modifier.clickable { dialog = "restart" },
                             )
@@ -780,7 +780,7 @@ fun SettingsScreen(
         }
         "restart" -> AlertDialog(
             onDismissRequest = { dialog = null },
-            icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+            icon = { Icon(Icons.Rounded.RestartAlt, null) },
             title = { Text(stringResource(R.string.restart_setup_question)) },
             text = { Text(stringResource(R.string.restart_setup_text)) },
             confirmButton = {
@@ -1210,6 +1210,7 @@ private fun RedeemPage(isPremium: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var used by remember { mutableStateOf(false) }
+    var alreadyLifetime by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     /** Which feature preview is open, null = none */
     var preview by remember { mutableStateOf<PremiumPreviewKind?>(null) }
@@ -1377,6 +1378,7 @@ private fun RedeemPage(isPremium: Boolean) {
                             code = it
                             failed = false
                             used = false
+                            alreadyLifetime = false
                         },
                         label = { Text(stringResource(R.string.premium_redeem_code)) },
                         singleLine = true,
@@ -1398,13 +1400,34 @@ private fun RedeemPage(isPremium: Boolean) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    if (alreadyLifetime) {
+                        Text(
+                            stringResource(R.string.premium_redeem_lifetime),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     Button(
                         onClick = {
                             val entered = code
                             busy = true
                             failed = false
                             used = false
+                            alreadyLifetime = false
                             scope.launch {
+                                // Lifetime guard: never spend a code when
+                                // lifetime is already stored — read fresh
+                                // from the DataStore (same .first() pattern
+                                // as CloudBackupWorker), not the composed
+                                // state, so a cold start cannot slip through
+                                // before the flows emit.
+                                val hasLifetime = Premium.isPremiumFlow(context).first() &&
+                                    Premium.premiumUntilFlow(context).first() == null
+                                if (hasLifetime) {
+                                    alreadyLifetime = true
+                                    busy = false
+                                    return@launch
+                                }
                                 when (val result = RedeemClient.redeem(entered)) {
                                     is RedeemClient.RedeemResult.Success -> {
                                         // 30-day codes: premium ends 30 days
@@ -1413,8 +1436,16 @@ private fun RedeemPage(isPremium: Boolean) {
                                         val until = result.code.durationDays?.let { days ->
                                             System.currentTimeMillis() + days * 24L * 60 * 60 * 1000
                                         }
-                                        Premium.setRedeemed(context, untilMillis = until)
-                                        done = true
+                                        // Safety net: false when a lifetime
+                                        // entitlement was stored after the
+                                        // pre-check — the code was already
+                                        // spent server-side, so do not claim
+                                        // it worked.
+                                        if (Premium.setRedeemed(context, untilMillis = until)) {
+                                            done = true
+                                        } else {
+                                            alreadyLifetime = true
+                                        }
                                     }
                                     RedeemClient.RedeemResult.AlreadyUsed -> used = true
                                     else -> failed = true

@@ -47,6 +47,7 @@
     <string name="welcome_sync_partner">সঙ্গীর সাথে সিঙ্ক করুন</string>
     <string name="fun_title">মজা</string>
     <string name="fun_premium_soon">প্রিমিয়াম ফিচার শীঘ্রই আসছে — আপনাদের দুজনের জন্য মজার গেম ও কার্যকলাপ আসছে।</string>
+    <string name="premium_redeem_lifetime">আপনার ইতিমধ্যে লাইফটাইম প্রিমিয়াম আছে — এই কোডটি আর কিছু যোগ করবে না।</string>
     <string name="fun_plan_title">একসাথে কিছু পরিকল্পনা করি</string>
     <string name="fun_plan_date">ডেটের পরিকল্পনা</string>
     <string name="fun_plan_date_sub">জিজ্ঞেস করো, সময় ও খাবার বাছো, তারপর পরিকল্পনাটা পাঠাও</string>

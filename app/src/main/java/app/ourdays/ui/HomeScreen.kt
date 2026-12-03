@@ -1,5 +1,6 @@
 package app.ourdays.ui
 
+import android.provider.Settings
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -66,7 +67,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Favorite
@@ -339,7 +339,7 @@ private enum class HomePage(@androidx.annotation.StringRes val label: Int) {
     Settings(R.string.settings),
 }
 
-private val BarItemHeight = 36.dp
+private val BarItemHeight = 48.dp
 private val BarPadding = 4.dp
 
 @Composable
@@ -526,8 +526,9 @@ fun NamesRow(names: List<String>, style: TextStyle, heart: Dp, modifier: Modifie
                 (firstNames.size - 1).coerceAtLeast(0) * heartPx
         }
         // 0,97 lässt Luft für kleine Unterschiede zwischen Messen und Zeichnen;
-        // die Untergrenze 0,3 reicht auch für viele lange Vornamen in einer Reihe
-        val scale = (availablePx * 0.97f / oneLinePx.toFloat()).coerceIn(0.3f, 1f)
+        // die Untergrenze 0,7: darunter wird nicht mehr geschrumpft, sondern
+        // ein Name mit „…" gekürzt (maxLines = 1, Ellipsis unten)
+        val scale = (availablePx * 0.97f / oneLinePx.toFloat()).coerceIn(0.7f, 1f)
         val rowStyle = style.copy(fontSize = style.fontSize * scale)
         val rowHeart = heart * scale
         Row(
@@ -552,6 +553,21 @@ fun NamesRow(names: List<String>, style: TextStyle, heart: Dp, modifier: Modifie
 
 @Composable
 fun BeatingHeart(modifier: Modifier = Modifier, size: Dp = 30.dp) {
+    val context = LocalContext.current
+    // „Animationen entfernen" (Systemeinstellung): das Herz schlägt dann nicht,
+    // sondern steht still — gleiche Stelle, gleiche Größe
+    val animationsOff = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    if (animationsOff) {
+        Icon(
+            Icons.Rounded.Favorite,
+            contentDescription = null,
+            tint = Color(0xFFFF5C77),
+            modifier = modifier.size(size),
+        )
+        return
+    }
     val beat by rememberInfiniteTransition(label = "heart").animateFloat(
         initialValue = 1f,
         targetValue = 1.18f,
@@ -790,7 +806,7 @@ private fun MilestoneKind.icon(): ImageVector = when (this) {
     MilestoneKind.MONTHS -> Icons.Rounded.Favorite
     MilestoneKind.DAYS -> Icons.Rounded.Star
     MilestoneKind.WEEKS -> Icons.Rounded.CalendarMonth
-    MilestoneKind.MOMENT -> Icons.Rounded.AutoAwesome
+    MilestoneKind.MOMENT -> Icons.Rounded.Event
     MilestoneKind.BIRTHDAY -> Icons.Rounded.CardGiftcard
     MilestoneKind.PLANNED -> Icons.Rounded.Event
 }

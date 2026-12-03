@@ -97,12 +97,26 @@ object Premium {
      * Set by a successful redeem (and later by a Play purchase). [untilMillis]
      * is the epoch millis when time-limited premium ends; null means lifetime
      * and clears any previous expiry.
+     *
+     * Lifetime guard: a time-limited code never overwrites a stored lifetime
+     * entitlement (redeemed with no expiry). Such a redeem is ignored and
+     * this returns false, so the caller can tell the user they already have
+     * lifetime. A lifetime redeem (null) and a redeem while time-limited or
+     * not premium always apply and return true.
      */
-    suspend fun setRedeemed(context: Context, untilMillis: Long? = null) {
+    suspend fun setRedeemed(context: Context, untilMillis: Long? = null): Boolean {
+        var applied = true
         context.dataStore.edit { prefs ->
-            prefs[PREMIUM_REDEEMED] = true
-            if (untilMillis == null) prefs.remove(PREMIUM_UNTIL) else prefs[PREMIUM_UNTIL] = untilMillis
+            val hasLifetime = (prefs[PREMIUM_REDEEMED] ?: false) && prefs[PREMIUM_UNTIL] == null
+            if (untilMillis != null && hasLifetime) {
+                // Lifetime already stored: ignore the time-limited code.
+                applied = false
+            } else {
+                prefs[PREMIUM_REDEEMED] = true
+                if (untilMillis == null) prefs.remove(PREMIUM_UNTIL) else prefs[PREMIUM_UNTIL] = untilMillis
+            }
         }
+        return applied
     }
 
     /** The stored purchase/code proof, if any */

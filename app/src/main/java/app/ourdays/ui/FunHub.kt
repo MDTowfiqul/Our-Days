@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Favorite
@@ -435,7 +435,7 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
                     }
                     if (!isParked) {
                         Icon(
-                            Icons.AutoMirrored.Rounded.ChevronRight,
+                            Icons.Rounded.ChevronRight,
                             contentDescription = null,
                             tint = textColor,
                             modifier = Modifier.size(30.dp),
@@ -481,7 +481,7 @@ private fun RowScope.FunBoxRowContent(
     }
     if (showChevron) {
         Icon(
-            Icons.AutoMirrored.Rounded.ChevronRight,
+            Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = Color.Black,
             modifier = Modifier.size(30.dp),
@@ -729,7 +729,7 @@ internal fun MissYouPersonCard(
                 }
                 if (!person.isUser || userClickable) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.ChevronRight,
+                        Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = Color.Black,
                         modifier = Modifier.size(30.dp),

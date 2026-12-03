@@ -34,7 +34,8 @@ import ourdays.app.R
  * The once-a-day free gate for Fun features (Nov 29 model): each feature is
  * free once a day, unlimited with Premium. Shared by FunTab (Miss You /
  * Send love) and FunScreen (plan a date / trip). A use is recorded when the
- * flow opens, not when it is sent.
+ * kiss / date plan / surprise is actually SENT ([markSent]), not when the
+ * flow opens — opening and cancelling must not burn the free day.
  */
 class FunGateState(
     private val context: Context,
@@ -45,13 +46,22 @@ class FunGateState(
     var upsellFeature by mutableStateOf<FunFeature?>(null)
         private set
 
+    /**
+     * Opens the flow when the free daily use is still available (or the user
+     * is premium); otherwise shows the upsell. Records nothing — the use is
+     * only spent when the feature is sent, via [markSent].
+     */
     fun tryOpen(feature: FunFeature, onOpen: () -> Unit) {
         if (Premium.funDailyAllowed(lastUsed[feature], Premium.todayString(), isPremium)) {
-            scope.launch { Premium.recordFunUse(context, feature) }
             onOpen()
         } else {
             upsellFeature = feature
         }
+    }
+
+    /** Record the free daily use: call this when the kiss / plan / surprise is actually sent. */
+    fun markSent(feature: FunFeature) {
+        scope.launch { Premium.recordFunUse(context, feature) }
     }
 
     fun dismissUpsell() {

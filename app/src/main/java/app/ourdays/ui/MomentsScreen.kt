@@ -32,13 +32,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +54,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -171,217 +171,234 @@ fun MomentsScreen(
     // Im Auswahl-Modus wählt ein Tipp den Moment für das Widget, statt ihn zu öffnen
     val open: (Moment) -> Unit = if (pickMode) onPick else onOpen
 
-    Column(
+    LazyColumn(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(horizontal = 20.dp),
     ) {
-        Text(
-            stringResource(R.string.moments_title),
-            style = MaterialTheme.typography.displaySmall,
-            modifier = Modifier.padding(top = 28.dp),
-        )
-        Text(
-            if (moments.isEmpty()) {
-                ""
-            } else {
-                pluralStringResource(R.plurals.moments_count, moments.size, formatNumber(moments.size.toLong()))
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
-        )
+        // Kopf (Titel, Karten, Filter): begrenzter Inhalt in einem Item;
+        // nur die Zeitleiste darunter ist virtualisiert
+        item {
+            Column {
+                Text(
+                    stringResource(R.string.moments_title),
+                    style = MaterialTheme.typography.displaySmall,
+                    modifier = Modifier.padding(top = 28.dp),
+                )
+                Text(
+                    if (moments.isEmpty()) {
+                        ""
+                    } else {
+                        pluralStringResource(R.plurals.moments_count, moments.size, formatNumber(moments.size.toLong()))
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+                )
 
-        if (pickMode) {
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        stringResource(R.string.widget_r3_special_pick_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        if (moments.isEmpty()) {
-                            stringResource(R.string.widget_r3_special_no_moments)
-                        } else {
-                            stringResource(R.string.widget_r3_special_pick_hint)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onPickCancel) { Text(stringResource(R.string.cancel)) }
+                if (pickMode) {
+                    Card(
+                        shape = RoundedCornerShape(28.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    ) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text(
+                                stringResource(R.string.widget_r3_special_pick_title),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                if (moments.isEmpty()) {
+                                    stringResource(R.string.widget_r3_special_no_moments)
+                                } else {
+                                    stringResource(R.string.widget_r3_special_pick_hint)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = onPickCancel) { Text(stringResource(R.string.cancel)) }
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        if (moments.isEmpty()) {
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(Presets[0].brush),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BeatingHeart(size = 34.dp)
-                    }
-                    Text(
-                        stringResource(R.string.moments_empty_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
-                    Text(
-                        stringResource(R.string.moments_empty_sub),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                if (moments.isEmpty()) {
+                    Card(
+                        shape = RoundedCornerShape(28.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        MomentSuggestions.forEach { id ->
-                            val label = stringResource(id)
-                            SuggestionChip(onClick = { onAdd(label) }, label = { Text(label) })
+                        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(Presets[0].brush),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BeatingHeart(size = 34.dp)
+                            }
+                            Text(
+                                stringResource(R.string.moments_empty_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                            Text(
+                                stringResource(R.string.moments_empty_sub),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                MomentSuggestions.forEach { id ->
+                                    val label = stringResource(id)
+                                    SuggestionChip(onClick = { onAdd(label) }, label = { Text(label) })
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                FilledTonalButton(
+                    onClick = { onAdd(null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 20.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, null)
+                    Text(stringResource(R.string.moment_add), Modifier.padding(start = 8.dp))
+                }
+
+                if (moments.isNotEmpty()) {
+                    SingleChoiceSegmentedButtonRow(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp),
+                    ) {
+                        listOf(
+                            0 to (R.string.moments_view_list to Icons.AutoMirrored.Rounded.ViewList),
+                            1 to (R.string.moments_view_calendar to Icons.Rounded.CalendarMonth),
+                            2 to (R.string.moments_view_gallery to Icons.Rounded.PhotoLibrary),
+                        ).forEachIndexed { i, (value, labelIcon) ->
+                            val (label, icon) = labelIcon
+                            SegmentedButton(
+                                selected = view == value,
+                                onClick = { view = value },
+                                shape = SegmentedButtonDefaults.itemShape(i, 3),
+                                icon = {
+                                    SegmentedButtonDefaults.Icon(view == value) {
+                                        Icon(
+                                            icon,
+                                            null,
+                                            modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                                        )
+                                    }
+                                },
+                            ) { Text(stringResource(label)) }
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
 
-        FilledTonalButton(
-            onClick = { onAdd(null) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 20.dp),
-        ) {
-            Icon(Icons.Rounded.Add, null)
-            Text(stringResource(R.string.moment_add), Modifier.padding(start = 8.dp))
-        }
-
-        if (moments.isNotEmpty()) {
-            SingleChoiceSegmentedButtonRow(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-            ) {
-                listOf(
-                    0 to (R.string.moments_view_list to Icons.AutoMirrored.Rounded.ViewList),
-                    1 to (R.string.moments_view_calendar to Icons.Rounded.CalendarMonth),
-                    2 to (R.string.moments_view_gallery to Icons.Rounded.PhotoLibrary),
-                ).forEachIndexed { i, (value, labelIcon) ->
-                    val (label, icon) = labelIcon
-                    SegmentedButton(
-                        selected = view == value,
-                        onClick = { view = value },
-                        shape = SegmentedButtonDefaults.itemShape(i, 3),
-                        icon = {
-                            SegmentedButtonDefaults.Icon(view == value) {
-                                Icon(
-                                    icon,
-                                    null,
-                                    modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                if (searchable) {
+                    OutlinedTextField(
+                        query,
+                        { query = it },
+                        placeholder = { Text(stringResource(R.string.moments_search)) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.moments_search_clear))
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(top = 8.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (filterRelationships) {
+                            settings.relationships.forEach { r ->
+                                FilterChip(
+                                    selected = relationship == r.id,
+                                    onClick = { relationship = if (relationship == r.id) null else r.id },
+                                    label = { Text(settings.namesOf(r)) },
                                 )
                             }
-                        },
-                    ) { Text(stringResource(label)) }
-                }
-            }
-        }
-
-        if (searchable) {
-            OutlinedTextField(
-                query,
-                { query = it },
-                placeholder = { Text(stringResource(R.string.moments_search)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.moments_search_clear))
+                        }
+                        MomentFilter.years(moments).forEach { y ->
+                            FilterChip(
+                                selected = year == y,
+                                onClick = { year = if (year == y) null else y },
+                                label = { Text(y.toString()) },
+                            )
                         }
                     }
-                } else {
-                    null
-                },
-                singleLine = true,
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 8.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (filterRelationships) {
-                    settings.relationships.forEach { r ->
-                        FilterChip(
-                            selected = relationship == r.id,
-                            onClick = { relationship = if (relationship == r.id) null else r.id },
-                            label = { Text(settings.namesOf(r)) },
+                    if (filtering && shown.isEmpty()) {
+                        Text(
+                            stringResource(R.string.moments_no_results),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
                         )
                     }
                 }
-                MomentFilter.years(moments).forEach { y ->
-                    FilterChip(
-                        selected = year == y,
-                        onClick = { year = if (year == y) null else y },
-                        label = { Text(y.toString()) },
-                    )
-                }
-            }
-            if (filtering && shown.isEmpty()) {
-                Text(
-                    stringResource(R.string.moments_no_results),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                )
             }
         }
 
         when {
             view == 1 && moments.isNotEmpty() -> {
                 val month = YearMonth.of(monthIndex / 12, monthIndex % 12 + 1)
-                CalendarView(
-                    month = month,
-                    today = today,
-                    entries = entries,
-                    anniversaries = MomentCalendar.anniversaries(shown, month),
-                    onMonth = { monthIndex += it },
-                    onToday = { monthIndex = today.year * 12 + today.monthValue - 1 },
-                    onOpen = open,
-                )
+                item {
+                    CalendarView(
+                        month = month,
+                        today = today,
+                        entries = entries,
+                        anniversaries = MomentCalendar.anniversaries(shown, month),
+                        onMonth = { monthIndex += it },
+                        onToday = { monthIndex = today.year * 12 + today.monthValue - 1 },
+                        onOpen = open,
+                    )
+                }
             }
             view == 2 && moments.isNotEmpty() -> {
-                SortToggle(galleryPhotos.size, settings.newestFirst, onNewestFirst)
-                GalleryView(galleryPhotos, open)
+                item { SortToggle(galleryPhotos.size, settings.newestFirst, onNewestFirst) }
+                item { GalleryView(galleryPhotos, open) }
             }
             else -> {
-                SortToggle(timeline.size, settings.newestFirst, onNewestFirst)
-                timeline.forEachIndexed { index, entry ->
+                item { SortToggle(timeline.size, settings.newestFirst, onNewestFirst) }
+                // Zeitleiste virtualisiert: nur sichtbare Zeilen werden aufgebaut,
+                // stabile Schlüssel halten den Zustand bei Filter-/Sortierwechseln
+                itemsIndexed(
+                    timeline,
+                    key = { _, entry ->
+                        when (entry) {
+                            is TimelineEntry.Saved -> "moment:${entry.moment.id}"
+                            is TimelineEntry.Start -> "start:${entry.date}:${entry.who}"
+                        }
+                    },
+                ) { index, entry ->
                     TimelineItem(
                         entry = entry,
                         today = today,
@@ -395,8 +412,10 @@ fun MomentsScreen(
         }
 
         // Platz für die schwebende Leiste
-        Spacer(Modifier.height(96.dp))
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        item {
+            Spacer(Modifier.height(96.dp))
+            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        }
     }
 }
 
@@ -525,7 +544,7 @@ private fun CalendarView(
                                         Text(
                                             day.dayOfMonth.toString(),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (filled || day == today) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (filled || day == today || day in anniversaryDays) FontWeight.Bold else FontWeight.Normal,
                                             color = when {
                                                 saved.any { it is TimelineEntry.Start } -> colors.onPrimary
                                                 filled -> colors.onPrimaryContainer
@@ -533,12 +552,14 @@ private fun CalendarView(
                                             },
                                         )
                                         if (day in anniversaryDays) {
+                                            // Jahrestag: Balken statt Punkt — die Markierung
+                                            // trägt eine eigene Form, nicht nur Farbe
                                             Box(
                                                 Modifier
                                                     .align(Alignment.BottomCenter)
                                                     .padding(bottom = 4.dp)
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
+                                                    .size(width = 12.dp, height = 3.dp)
+                                                    .clip(RoundedCornerShape(50))
                                                     .background(colors.primary),
                                             )
                                         }
@@ -612,19 +633,19 @@ private fun CalendarView(
 
 /** Schalter „neueste zuerst“ — steht über der Zeitleiste und über den Karten */
 @Composable
-private fun ColumnScope.SortToggle(count: Int, newestFirst: Boolean, onNewestFirst: (Boolean) -> Unit) {
+private fun SortToggle(count: Int, newestFirst: Boolean, onNewestFirst: (Boolean) -> Unit) {
     if (count <= 1) return
-    TextButton(
-        onClick = { onNewestFirst(!newestFirst) },
-        modifier = Modifier
-            .align(Alignment.End)
-            .padding(bottom = 8.dp),
-    ) {
-        Icon(Icons.Rounded.SwapVert, null, modifier = Modifier.size(18.dp))
-        Text(
-            stringResource(if (newestFirst) R.string.moments_newest_first else R.string.moments_oldest_first),
-            Modifier.padding(start = 8.dp),
-        )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(
+            onClick = { onNewestFirst(!newestFirst) },
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
+            Icon(Icons.Rounded.SwapVert, null, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(if (newestFirst) R.string.moments_newest_first else R.string.moments_oldest_first),
+                Modifier.padding(start = 8.dp),
+            )
+        }
     }
 }
 

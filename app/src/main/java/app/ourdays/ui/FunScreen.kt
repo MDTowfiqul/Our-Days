@@ -121,7 +121,7 @@ private fun shareText(context: Context, text: String) {
  * ankommt. Ohne gespeicherte Links: Hinweis, sie im Profil zu ergänzen.
  */
 @Composable
-private fun SendViaLinks(settings: LoveSettings, relationshipId: String, text: String) {
+private fun SendViaLinks(settings: LoveSettings, relationshipId: String, text: String, onSend: () -> Unit = {}) {
     val context = LocalContext.current
     val rel = settings.relationships.firstOrNull { it.id == relationshipId } ?: settings.relationship
     val recipients = rel.members.mapNotNull { settings.person(it) }.filter { !it.isUser }
@@ -154,7 +154,7 @@ private fun SendViaLinks(settings: LoveSettings, relationshipId: String, text: S
                     person.messagingLinks.forEach { (label, value) ->
                         val url = messagingUrl(label, value, text)
                         if (url != null) {
-                            OutlinedButton(onClick = { openMessagingLink(context, url) }) {
+                            OutlinedButton(onClick = { onSend(); openMessagingLink(context, url) }) {
                                 Text(stringResource(messagingLabelRes(label)))
                             }
                         }
@@ -224,7 +224,7 @@ fun FunScreen(
                 )
             }
         }
-        MissYouCard(settings, relId, actions, now, funType)
+        MissYouCard(settings, relId, actions, now, funType, onSent = { funGate.markSent(FunFeature.MISS) })
         OutlinedButton(
             onClick = { showMissYouLink = true },
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -257,6 +257,7 @@ fun FunScreen(
                 settings,
                 relId,
                 context.getString(R.string.fun_surprise_share_link, missYouLink),
+                onSend = { funGate.markSent(FunFeature.MISS) },
             )
         }
         Text(
@@ -311,8 +312,8 @@ fun FunScreen(
         }
         Spacer(Modifier.height(72.dp))
     }
-    if (showDateWizard) DateWizard(settings, preselectedRelationshipId = relId) { showDateWizard = false }
-    if (showTripWizard) TripWizard(settings, preselectedRelationshipId = relId) { showTripWizard = false }
+    if (showDateWizard) DateWizard(settings, preselectedRelationshipId = relId, onSent = { funGate.markSent(FunFeature.DATE) }) { showDateWizard = false }
+    if (showTripWizard) TripWizard(settings, preselectedRelationshipId = relId, onSent = { funGate.markSent(FunFeature.TRIP) }) { showTripWizard = false }
     FunUpsellDialog(funGate) { feature ->
         if (feature == FunFeature.DATE) showDateWizard = true else showTripWizard = true
     }
@@ -347,7 +348,7 @@ internal fun FunActionCard(icon: ImageVector, title: String, subtitle: String, o
 
 /** Dunkle Karte im Stil der „Ich vermisse dich“-Seite: Foto, Zähler, Schieberegler, Küsse, Notizen */
 @Composable
-private fun MissYouCard(settings: LoveSettings, relId: String, actions: FunActions, now: LocalDateTime? = null, funType: FunType = FunType.COUPLE) {
+private fun MissYouCard(settings: LoveSettings, relId: String, actions: FunActions, now: LocalDateTime? = null, funType: FunType = FunType.COUPLE, onSent: () -> Unit = {}) {
     val lastMet = settings.lastMetFor(relId)
     val kisses = settings.kissesFor(relId)
     val savedLevel = settings.missLevelFor(relId) ?: 3
@@ -449,7 +450,7 @@ private fun MissYouCard(settings: LoveSettings, relId: String, actions: FunActio
             // so the label goes dark there; rose and violet keep white.
             val onAccent = if (funType.accent.luminance() > 0.35f) Color(0xFF0F0C20) else Color.White
             Button(
-                onClick = { actions.onSendKiss(relId); kissBurst++ },
+                onClick = { actions.onSendKiss(relId); onSent(); kissBurst++ },
                 modifier = Modifier.padding(top = 16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = funType.accent),
             ) {
@@ -691,6 +692,7 @@ internal fun DateWizard(
     settings: LoveSettings,
     /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
     preselectedRelationshipId: String? = null,
+    onSent: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
@@ -804,7 +806,7 @@ internal fun DateWizard(
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fun_wizard_done)) }
                     Button(
-                        onClick = { shareText(context, shareMessage) },
+                        onClick = { shareText(context, shareMessage); onSent() },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Send, null, modifier = Modifier.size(18.dp))
@@ -814,7 +816,7 @@ internal fun DateWizard(
                         )
                     }
                 }
-                SendViaLinks(settings, forRelId, shareMessage)
+                SendViaLinks(settings, forRelId, shareMessage, onSend = onSent)
             }
         }
     }
@@ -829,6 +831,7 @@ internal fun TripWizard(
     settings: LoveSettings,
     /** Beziehung schon gewählt (aus der Überraschungs-Seite): dann ohne „Für wen“-Schritt */
     preselectedRelationshipId: String? = null,
+    onSent: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
@@ -942,7 +945,7 @@ internal fun TripWizard(
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fun_wizard_done)) }
                     Button(
-                        onClick = { shareText(context, shareMessage) },
+                        onClick = { shareText(context, shareMessage); onSent() },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Send, null, modifier = Modifier.size(18.dp))
@@ -952,7 +955,7 @@ internal fun TripWizard(
                         )
                     }
                 }
-                SendViaLinks(settings, forRelId, shareMessage)
+                SendViaLinks(settings, forRelId, shareMessage, onSend = onSent)
             }
         }
     }
@@ -968,6 +971,7 @@ internal fun SurpriseComposer(
     preselectedRelationshipId: String? = null,
     /** Anlass schon gewählt (aus der Überraschungs-Seite): dann schon vorausgewählt */
     preselectedOccasion: String? = null,
+    onSent: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var stage by remember { mutableStateOf(if (preselectedRelationshipId != null) 0 else -1) }
@@ -1089,6 +1093,7 @@ internal fun SurpriseComposer(
                             Surprise(relationshipId = forRelId, occasion = finalOccasion, message = message.trim(), from = null),
                             forRelId,
                         )
+                        onSent()
                         sent = true
                     },
                     enabled = message.isNotBlank(),
@@ -1131,10 +1136,10 @@ private fun SurpriseReveal(surprise: Surprise, settings: LoveSettings, onKeep: (
                     if (!opened) {
                         AskStep(R.string.fun_reveal_q, pleadingLines) { opened = true; burst++ }
                     } else {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = FunBoxColor),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(FunBoxColor),
                         ) {
                             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                                 Text(

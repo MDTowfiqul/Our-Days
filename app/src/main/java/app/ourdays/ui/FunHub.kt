@@ -1,5 +1,6 @@
 package app.ourdays.ui
 
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Favorite
@@ -46,9 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -144,7 +146,7 @@ private fun funTypeForRelationship(settings: LoveSettings, relationshipId: Strin
  * Spaß-Tab: erst die vier Bereiche, dann der gewählte Bereich.
  *
  * Surprise, Games, Focus and Watch are PARKED for now (round 8) — tapping
- * one only shows a colourful "coming soon" pop-up, nothing opens behind
+ * one only shows a "coming soon" pop-up, nothing opens behind
  * it. Only Our Chat (Contacts) stays live. The round-7 site browser and
  * games hub are still in the codebase, unlinked, for the future rework.
  *
@@ -215,7 +217,7 @@ fun FunTab(
             Unit
         }
         // Coming soon (round 8, Dec 2): only Our Chat (Contacts) stays
-        // live. Surprise, Games, Focus and Watch only show a colourful
+        // live. Surprise, Games, Focus and Watch only show a "coming soon"
         // pop-up for now — nothing opens behind them. His words: "we will
         // work more with these features and release them later." The
         // round-7 site browser and games hub stay in the codebase,
@@ -239,9 +241,10 @@ fun FunTab(
 }
 
 /**
- * Colourful "coming soon" pop-up for the four parked sections (Surprise,
- * Games, Focus, Watch): a gradient card in the section's own accent colour,
- * a clock icon, the section name in the body, and one dismiss button.
+ * "Coming soon" pop-up for the four parked sections (Surprise,
+ * Games, Focus, Watch): a flat theme surface with the section's own
+ * accent as a small mark (tinted clock badge + button), the section
+ * name in the body, and one dismiss button.
  */
 @Composable
 private fun ComingSoonDialog(section: FunSection, onDismiss: () -> Unit) {
@@ -250,11 +253,7 @@ private fun ComingSoonDialog(section: FunSection, onDismiss: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(section.accent, Color(0xFFFF4D8D), Color(0xFFFFB703)),
-                    ),
-                )
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -262,34 +261,34 @@ private fun ComingSoonDialog(section: FunSection, onDismiss: () -> Unit) {
                 Modifier
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.25f)),
+                    .background(section.accent.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Rounded.Schedule,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = section.accent,
                     modifier = Modifier.size(40.dp),
                 )
             }
             Text(
                 stringResource(R.string.fun_coming_soon_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 16.dp),
             )
             Text(
                 stringResource(R.string.fun_coming_soon_body, stringResource(section.title)),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
             )
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Color(0xFFFF4D8D),
+                    containerColor = section.accent,
+                    contentColor = Color.White,
                 ),
                 modifier = Modifier
                     .padding(top = 20.dp)
@@ -376,6 +375,11 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
         Spacer(Modifier.height(20.dp))
         FunSection.entries.forEach { section ->
             val textColor = if (section.darkText) Color.Black else Color.White
+            // Parked (round 8): Surprise, Games, Focus and Watch only show
+            // a "coming soon" pop-up — nothing opens behind them. The card
+            // says so itself (muted card, "Soon" badge, no chevron) so the
+            // tap no longer promises a destination. Only Our Chat stays live.
+            val isParked = section != FunSection.CONTACTS
             Card(
                 onClick = { onSection(section) },
                 modifier = Modifier
@@ -383,7 +387,9 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
                     .fillMaxWidth()
                     .padding(vertical = 6.dp),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = section.cardColor),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isParked) section.cardColor.copy(alpha = 0.6f) else section.cardColor,
+                ),
             ) {
                 Row(
                     Modifier
@@ -397,24 +403,44 @@ fun FunHub(settings: LoveSettings, onSection: (FunSection) -> Unit) {
                             .weight(1f)
                             .padding(start = 16.dp),
                     ) {
-                        Text(
-                            stringResource(section.title),
-                            color = textColor,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(section.title),
+                                color = textColor,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isParked) {
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    Modifier
+                                        .background(section.accent, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.fun_coming_soon_title),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             stringResource(section.subtitle),
                             color = textColor.copy(alpha = 0.75f),
                             fontSize = 14.sp,
                         )
                     }
-                    Text(
-                        "›",
-                        color = textColor,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (!isParked) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = textColor,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
                 }
             }
         }
@@ -454,7 +480,12 @@ private fun RowScope.FunBoxRowContent(
         }
     }
     if (showChevron) {
-        Text("›", color = Color.Black, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Icon(
+            Icons.AutoMirrored.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = Color.Black,
+            modifier = Modifier.size(30.dp),
+        )
     }
 }
 
@@ -697,7 +728,12 @@ internal fun MissYouPersonCard(
                     }
                 }
                 if (!person.isUser || userClickable) {
-                    Text("›", color = Color.Black, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(30.dp),
+                    )
                 }
             }
         }
@@ -792,10 +828,16 @@ private fun SendLoveOccasionPicker(
  * Animiertes Icon aus assets/lottie (oder ein Material-Icon, wo es kein
  * Lottie gibt — Our Chat). Die useanimations-Icons sind schwarz gezeichnet,
  * darum liegen sie auf einem weißen Kreis — so lesen sie sich im hellen wie
- * im dunklen Design, und auf den bunten Hub-Karten.
+ * im dunklen Design, und auf den bunten Hub-Karten. Wenn am Handy
+ * Animationen ausgeschaltet sind (reduced motion), läuft das Lottie nur
+ * einmal statt endlos — dasselbe Muster wie in Confetti.kt.
  */
 @Composable
 private fun SectionIcon(asset: String?, materialIcon: ImageVector?, sizeDp: Int = 48) {
+    val context = LocalContext.current
+    val animationsOff = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
     Box(
         Modifier
             .size(sizeDp.dp)
@@ -808,7 +850,7 @@ private fun SectionIcon(asset: String?, materialIcon: ImageVector?, sizeDp: Int 
             val composition by rememberLottieComposition(LottieCompositionSpec.Asset(asset))
             LottieAnimation(
                 composition,
-                iterations = LottieConstants.IterateForever,
+                iterations = if (animationsOff) 1 else LottieConstants.IterateForever,
                 modifier = Modifier.size((sizeDp * 0.72f).dp),
             )
         } else if (materialIcon != null) {

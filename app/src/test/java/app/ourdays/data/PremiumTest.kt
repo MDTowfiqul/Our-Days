@@ -35,9 +35,10 @@ class PremiumTest {
 
     @Test
     fun normalizeCode() {
-        assertEquals("FAMILY2026", RedeemCode.normalize(" family-2026 "))
+        assertEquals("FAMILY-2026", RedeemCode.normalize(" family-2026 "))
         assertEquals("ABC123", RedeemCode.normalize("abc123"))
-        assertEquals("", RedeemCode.normalize(" - "))
+        assertEquals("OUR-Q64H-TCAY", RedeemCode.normalize(" our-q64h-tcay "))
+        assertEquals("-", RedeemCode.normalize(" - "))
     }
 
     @Test

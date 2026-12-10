@@ -56,14 +56,8 @@ img { max-width: 100%; display: block; }
   box-shadow: 0 30px 60px rgba(139, 30, 49, .18); }
 .phone img { border-radius: 29px; width: 100%; }
 
-/* Love card (hero) */
-.love-card { max-width: 340px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 32px 28px; text-align: center; box-shadow: 0 24px 48px rgba(139, 30, 49, .14); }
-.love-names { font-size: 1.5rem; font-weight: 600; margin: 0 0 8px; }
-.love-heart { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; fill: var(--accent); }
-.love-days { margin: 0; color: var(--accent); font-size: 1.15rem; }
-.love-num { font-size: 3.2rem; font-weight: 600; line-height: 1; }
-.love-sub { margin: 6px 0 0; color: var(--muted); }
-.love-since { margin: 16px 0 0; font-size: .9rem; color: var(--muted); }
+/* Themes preset list (no screenshot) */
+.preset-wrap { max-width: 520px; margin: 0 auto; }
 
 /* Sections */
 section { padding: 56px 0; }

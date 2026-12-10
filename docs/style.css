@@ -55,8 +55,8 @@ img { max-width: 100%; display: block; }
   border: 1px solid var(--line);
   box-shadow: 0 30px 60px rgba(139, 30, 49, .18); }
 .phone img { border-radius: 29px; width: 100%; }
-.hero-phones { display: flex; gap: 20px; justify-content: center; }
-.hero-phones .phone { width: 230px; flex: none; }
+.hero-phones { display: flex; gap: 16px; justify-content: center; }
+.hero-phones .phone { width: 240px; flex: none; }
 
 /* Themes preset list (no screenshot) */
 .preset-wrap { max-width: 520px; margin: 0 auto; }
@@ -159,7 +159,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
   .hero { padding-top: 56px; }
   .hero .wrap, .split { grid-template-columns: 1fr; }
   .hero-phones { gap: 14px; }
-  .hero-phones .phone { width: 180px; }
+  .hero-phones .phone { width: 190px; }
   .split.reverse > :first-child { order: 0; }
   .show-split { grid-template-columns: 1fr; justify-items: center; gap: 32px; }
   .show-text { text-align: center; max-width: 560px; }
@@ -183,7 +183,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
   .phone, .share-phone .phone { width: 230px; }
   .phone.phone-sm { width: 220px; }
   .hero-phones { gap: 10px; }
-  .hero-phones .phone { width: 168px; }
+  .hero-phones .phone { width: 178px; }
   section { padding: 40px 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }

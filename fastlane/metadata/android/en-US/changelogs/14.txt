@@ -1,1 +1,1 @@
-Small maintenance release: the website now downloads the newest version directly.
+Redeem codes fixed: codes like OUR-XXXX-XXXX now work. A 30-day code can no longer replace a lifetime Premium unlock. Fun cards that are not ready yet now show a Coming soon badge. Smoother Moments list, better accessibility, and a loading spinner while the app starts.

@@ -79,17 +79,18 @@
 
 <section id="themes">
   <div class="wrap">
-    <div class="section-head"><h2>Make it yours</h2><p>Seven themes, one tap. The whole app changes colour instantly — pick the one that feels like you. Most themes are Premium.</p></div>
+    <div class="section-head"><h2>Make it yours</h2><p>Seven themes, one tap. The whole app changes colour instantly — pick the one that feels like you. Most themes are Premium. Tap a colour below to preview it on this page.</p></div>
     <div class="preset-wrap">
       <ul class="preset-list">
-        <li class="preset-row"><span class="preset-dot" style="background: #8b1e31;"></span><span class="preset-name">Default</span><span class="preset-hex">#8B1E31</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #0a3323;"></span><span class="preset-name">Dark green</span><span class="preset-hex">#0A3323</span><span class="tag">Premium</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #839958;"></span><span class="preset-name">Moss green</span><span class="preset-hex">#839958</span><span class="tag">Premium</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #f7f4d5;"></span><span class="preset-name">Beige</span><span class="preset-hex">#F7F4D5</span><span class="tag">Premium</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #d3968c;"></span><span class="preset-name">Rosy brown</span><span class="preset-hex">#D3968C</span><span class="tag">Premium</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #105666;"></span><span class="preset-name">Midnight green</span><span class="preset-hex">#105666</span><span class="tag">Premium</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #1a1112;"></span><span class="preset-name">Dark</span><span class="preset-hex">#1A1112</span></li>
+        <li><button type="button" class="preset-row" data-theme="default" data-name="Default" aria-pressed="true"><span class="preset-dot" style="background: #8b1e31;"></span><span class="preset-name">Default</span><span class="preset-hex">#8B1E31</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="dark-green" data-name="Dark green" aria-pressed="false"><span class="preset-dot" style="background: #0a3323;"></span><span class="preset-name">Dark green</span><span class="preset-hex">#0A3323</span><span class="tag">Premium</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="moss-green" data-name="Moss green" aria-pressed="false"><span class="preset-dot" style="background: #839958;"></span><span class="preset-name">Moss green</span><span class="preset-hex">#839958</span><span class="tag">Premium</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="beige" data-name="Beige" aria-pressed="false"><span class="preset-dot" style="background: #f7f4d5;"></span><span class="preset-name">Beige</span><span class="preset-hex">#F7F4D5</span><span class="tag">Premium</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="rosy-brown" data-name="Rosy brown" aria-pressed="false"><span class="preset-dot" style="background: #d3968c;"></span><span class="preset-name">Rosy brown</span><span class="preset-hex">#D3968C</span><span class="tag">Premium</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="midnight-green" data-name="Midnight green" aria-pressed="false"><span class="preset-dot" style="background: #105666;"></span><span class="preset-name">Midnight green</span><span class="preset-hex">#105666</span><span class="tag">Premium</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="dark" data-name="Dark" aria-pressed="false"><span class="preset-dot" style="background: #1a1112;"></span><span class="preset-name">Dark</span><span class="preset-hex">#1A1112</span></button></li>
       </ul>
+      <p class="theme-note" id="theme-note" data-prefix="Showing:">Showing: Default</p>
     </div>
   </div>
 </section>
@@ -224,5 +225,23 @@
     <span class="links"><a href="privacy-en.html">Privacy policy</a><a href="legal-notice.html">Legal notice</a><a href="https://github.com/MDTowfiqul/Our-Days">Source code</a><a href="index-bn.html">বাংলা</a></span>
   </div>
 </footer>
+<script>
+(function () {
+  var note = document.getElementById('theme-note');
+  var rows = document.querySelectorAll('.preset-row');
+  var saved = null;
+  try { saved = localStorage.getItem('our-days-theme'); } catch (e) {}
+  function apply(btn) {
+    var name = btn.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', name);
+    rows.forEach(function (r) { r.setAttribute('aria-pressed', r === btn ? 'true' : 'false'); });
+    if (note) { note.textContent = note.getAttribute('data-prefix') + ' ' + btn.getAttribute('data-name'); }
+    try { localStorage.setItem('our-days-theme', name); } catch (e) {}
+  }
+  rows.forEach(function (btn) { btn.addEventListener('click', function () { apply(btn); }); });
+  var start = document.querySelector('.preset-row[data-theme="' + (saved || 'default') + '"]') || rows[0];
+  if (start) { apply(start); }
+})();
+</script>
 </body>
 </html>

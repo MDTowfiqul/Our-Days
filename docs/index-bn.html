@@ -79,17 +79,18 @@
 
 <section id="themes">
   <div class="wrap">
-    <div class="section-head"><h2>নিজের মতো করে সাজাও</h2><p>সাতটি থিম, এক ট্যাপে। পুরো অ্যাপের রঙ বদলে যাবে সাথে সাথে — যেটা তোমার মতো মনে হয় সেটাই বেছে নাও। বেশিরভাগ থিম প্রিমিয়াম।</p></div>
+    <div class="section-head"><h2>নিজের মতো করে সাজাও</h2><p>সাতটি থিম, এক ট্যাপে। পুরো অ্যাপের রঙ বদলে যাবে সাথে সাথে — যেটা তোমার মতো মনে হয় সেটাই বেছে নাও। বেশিরভাগ থিম প্রিমিয়াম। এই পাতায় দেখতে নিচের যেকোনো রঙে ট্যাপ করো।</p></div>
     <div class="preset-wrap">
       <ul class="preset-list">
-        <li class="preset-row"><span class="preset-dot" style="background: #8b1e31;"></span><span class="preset-name">ডিফল্ট</span><span class="preset-hex">#8B1E31</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #0a3323;"></span><span class="preset-name">ডার্ক গ্রিন</span><span class="preset-hex">#0A3323</span><span class="tag">প্রিমিয়াম</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #839958;"></span><span class="preset-name">মস গ্রিন</span><span class="preset-hex">#839958</span><span class="tag">প্রিমিয়াম</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #f7f4d5;"></span><span class="preset-name">বেইজ</span><span class="preset-hex">#F7F4D5</span><span class="tag">প্রিমিয়াম</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #d3968c;"></span><span class="preset-name">রোজি ব্রাউন</span><span class="preset-hex">#D3968C</span><span class="tag">প্রিমিয়াম</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #105666;"></span><span class="preset-name">মিডনাইট গ্রিন</span><span class="preset-hex">#105666</span><span class="tag">প্রিমিয়াম</span></li>
-        <li class="preset-row"><span class="preset-dot" style="background: #1a1112;"></span><span class="preset-name">ডার্ক</span><span class="preset-hex">#1A1112</span></li>
+        <li><button type="button" class="preset-row" data-theme="default" data-name="ডিফল্ট" aria-pressed="true"><span class="preset-dot" style="background: #8b1e31;"></span><span class="preset-name">ডিফল্ট</span><span class="preset-hex">#8B1E31</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="dark-green" data-name="ডার্ক গ্রিন" aria-pressed="false"><span class="preset-dot" style="background: #0a3323;"></span><span class="preset-name">ডার্ক গ্রিন</span><span class="preset-hex">#0A3323</span><span class="tag">প্রিমিয়াম</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="moss-green" data-name="মস গ্রিন" aria-pressed="false"><span class="preset-dot" style="background: #839958;"></span><span class="preset-name">মস গ্রিন</span><span class="preset-hex">#839958</span><span class="tag">প্রিমিয়াম</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="beige" data-name="বেইজ" aria-pressed="false"><span class="preset-dot" style="background: #f7f4d5;"></span><span class="preset-name">বেইজ</span><span class="preset-hex">#F7F4D5</span><span class="tag">প্রিমিয়াম</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="rosy-brown" data-name="রোজি ব্রাউন" aria-pressed="false"><span class="preset-dot" style="background: #d3968c;"></span><span class="preset-name">রোজি ব্রাউন</span><span class="preset-hex">#D3968C</span><span class="tag">প্রিমিয়াম</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="midnight-green" data-name="মিডনাইট গ্রিন" aria-pressed="false"><span class="preset-dot" style="background: #105666;"></span><span class="preset-name">মিডনাইট গ্রিন</span><span class="preset-hex">#105666</span><span class="tag">প্রিমিয়াম</span></button></li>
+        <li><button type="button" class="preset-row" data-theme="dark" data-name="ডার্ক" aria-pressed="false"><span class="preset-dot" style="background: #1a1112;"></span><span class="preset-name">ডার্ক</span><span class="preset-hex">#1A1112</span></button></li>
       </ul>
+      <p class="theme-note" id="theme-note" data-prefix="দেখানো হচ্ছে:">দেখানো হচ্ছে: ডিফল্ট</p>
     </div>
   </div>
 </section>
@@ -224,5 +225,23 @@
     <span class="links"><a href="privacy-bn.html">প্রাইভেসি নীতিমালা</a><a href="legal-notice.html">আইনি নোটিশ</a><a href="https://github.com/MDTowfiqul/Our-Days">সোর্স কোড</a><a href="index.html">English</a></span>
   </div>
 </footer>
+<script>
+(function () {
+  var note = document.getElementById('theme-note');
+  var rows = document.querySelectorAll('.preset-row');
+  var saved = null;
+  try { saved = localStorage.getItem('our-days-theme'); } catch (e) {}
+  function apply(btn) {
+    var name = btn.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', name);
+    rows.forEach(function (r) { r.setAttribute('aria-pressed', r === btn ? 'true' : 'false'); });
+    if (note) { note.textContent = note.getAttribute('data-prefix') + ' ' + btn.getAttribute('data-name'); }
+    try { localStorage.setItem('our-days-theme', name); } catch (e) {}
+  }
+  rows.forEach(function (btn) { btn.addEventListener('click', function () { apply(btn); }); });
+  var start = document.querySelector('.preset-row[data-theme="' + (saved || 'default') + '"]') || rows[0];
+  if (start) { apply(start); }
+})();
+</script>
 </body>
 </html>

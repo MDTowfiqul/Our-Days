@@ -171,9 +171,13 @@ data class RedeemCode(
     val durationDays: Int? = null,
 ) {
     companion object {
-        /** Codes are typed by hand: upper-case ASCII letters and digits, no spaces or dashes */
+        /** Codes are typed by hand: upper-case ASCII letters and digits, no spaces.
+                 * Dashes are kept: one-time codes are issued as OUR-XXXX-XXXX and the
+         * database key carries the dashes, so stripping them looks up a node
+         * that does not exist. */
         fun normalize(raw: String): String =
-            raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+        
+            raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
         /**
          * Hand-rolled for this one flat object: org.json.JSONObject is an

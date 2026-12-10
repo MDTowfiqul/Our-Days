@@ -51,15 +51,23 @@ img { max-width: 100%; display: block; }
 .soon { margin-top: 18px; font-size: .9rem; color: var(--muted); }
 .soon a { color: var(--accent); }
 
-.hero-phone { display: grid; place-items: center; }
 .phone { width: 280px; border-radius: 36px; padding: 8px; background: #fff;
   border: 1px solid var(--line);
   box-shadow: 0 30px 60px rgba(139, 30, 49, .18); }
 .phone img { border-radius: 29px; width: 100%; }
 
+/* Love card (hero) */
+.love-card { max-width: 340px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 32px 28px; text-align: center; box-shadow: 0 24px 48px rgba(139, 30, 49, .14); }
+.love-names { font-size: 1.5rem; font-weight: 600; margin: 0 0 8px; }
+.love-heart { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; fill: var(--accent); }
+.love-days { margin: 0; color: var(--accent); font-size: 1.15rem; }
+.love-num { font-size: 3.2rem; font-weight: 600; line-height: 1; }
+.love-sub { margin: 6px 0 0; color: var(--muted); }
+.love-since { margin: 16px 0 0; font-size: .9rem; color: var(--muted); }
+
 /* Sections */
-section { padding: 72px 0; }
-.section-head { text-align: center; max-width: 640px; margin: 0 auto 48px; }
+section { padding: 56px 0; }
+.section-head { text-align: center; max-width: 640px; margin: 0 auto 32px; }
 .section-head h2 { font: 600 clamp(1.9rem, 4vw, 2.6rem)/1.15 var(--sans); margin: 0 0 12px; }
 .section-head p { color: var(--muted); margin: 0; font-size: 1.1rem; }
 
@@ -85,10 +93,21 @@ section { padding: 72px 0; }
 .phones .phone.p1 { left: 50%; top: 0; transform: translateX(-50%); z-index: 2; }
 .phones .phone.p2 { left: 0; top: 70px; transform: rotate(-8deg); opacity: .95; }
 .phones .phone.p3 { right: 0; top: 70px; transform: rotate(8deg); opacity: .95; }
-.solo-wrap { display: grid; place-items: center; }
-.phone.solo { position: relative; width: 280px; transform: rotate(-3deg); }
 .share-phone { display: grid; place-items: center; }
 .share-phone .phone { width: 280px; transform: rotate(2deg); }
+
+/* Compact showcase split (themes / fun) */
+.show-split { display: grid; grid-template-columns: 240px 1fr; gap: 48px; align-items: center; max-width: 860px; margin: 0 auto; }
+.phone-sm { width: 240px; }
+.show-text h2 { font: 600 clamp(1.9rem, 4vw, 2.6rem)/1.15 var(--sans); margin: 0 0 12px; }
+.show-text p { color: var(--muted); font-size: 1.1rem; margin: 0 0 12px; }
+.show-text p:last-child { margin-bottom: 0; }
+.preset-list { list-style: none; padding: 0; margin: 0; display: grid; }
+.preset-row { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.preset-row:last-child { border-bottom: 0; }
+.preset-dot { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .12); }
+.preset-name { font-weight: 600; }
+.preset-hex { margin-left: auto; color: var(--muted); font-size: .95rem; }
 
 .checks { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 12px; }
 .checks li { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); }
@@ -97,21 +116,6 @@ section { padding: 72px 0; }
 .lock-art .circle { width: 260px; height: 260px; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(circle at 30% 30%, #c23a52, var(--accent) 65%, var(--accent-deep)); box-shadow: 0 30px 60px rgba(139, 30, 49, .25); }
 .lock-art svg { width: 110px; height: 110px; fill: #fff; }
-
-/* Themes */
-.theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-.theme-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-.theme-card .swatch { height: 120px; border-radius: 14px; margin-bottom: 16px; position: relative; overflow: hidden; }
-.theme-card .swatch .dot { position: absolute; right: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, .85); box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
-.theme-card h3 { margin: 0 0 4px; font-size: 1.15rem; }
-.theme-card p { margin: 0; color: var(--muted); }
-
-/* Fun */
-.fun-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-.fun-grid .card:last-child { grid-column: 2; }
-.fun-badge { display: inline-block; font-size: .8rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin-bottom: 14px; background: var(--accent); color: #fff; }
-.fun-badge.soon { background: var(--line); color: var(--muted); }
 
 /* Premium */
 .plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 860px; margin: 0 auto; }
@@ -159,25 +163,27 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
   .hero { padding-top: 56px; }
   .hero .wrap, .split { grid-template-columns: 1fr; }
   .split.reverse > :first-child { order: 0; }
-  .phone.solo { width: 230px; }
+  .show-split { grid-template-columns: 1fr; justify-items: center; gap: 32px; }
+  .show-text { text-align: center; max-width: 560px; }
+  .preset-list { width: 100%; max-width: 480px; }
   .phones { height: 440px; margin-top: 8px; }
   .phones .phone { width: 190px; border-radius: 30px; }
   .phones .phone img { border-radius: 23px; }
-  .grid, .stores, .theme-grid, .fun-grid { grid-template-columns: 1fr; }
-  .fun-grid .card:last-child { grid-column: auto; }
+  .grid, .stores { grid-template-columns: 1fr; }
   .plan-grid { grid-template-columns: 1fr; }
   .nav-links a:not(.lang) { display: none; }
   .lock-art { order: -1; }
   .lock-art .circle { width: 180px; height: 180px; }
   .lock-art svg { width: 76px; height: 76px; }
-  section { padding: 56px 0; }
+  section { padding: 44px 0; }
 }
 @media (max-width: 480px) {
   .phones { height: 360px; }
   .phones .phone { width: 150px; }
   .phones .phone.p2 { left: -10px; }
   .phones .phone.p3 { right: -10px; }
-  .phone, .phone.solo, .share-phone .phone { width: 230px; }
-  section { padding: 48px 0; }
+  .phone, .share-phone .phone { width: 230px; }
+  .phone.phone-sm { width: 220px; }
+  section { padding: 40px 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }

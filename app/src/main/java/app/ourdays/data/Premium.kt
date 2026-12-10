@@ -176,7 +176,6 @@ data class RedeemCode(
          * database key carries the dashes, so stripping them looks up a node
          * that does not exist. */
         fun normalize(raw: String): String =
-        
             raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
         /**
